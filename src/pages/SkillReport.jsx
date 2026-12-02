@@ -1,14 +1,109 @@
 import { useApp } from '../context/AppContext';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area, CartesianGrid } from 'recharts';
-import { TrendingUp, Clock, Zap, Target, Award, Info, Calendar } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area, CartesianGrid, LineChart, Line } from 'recharts';
+import { TrendingUp, Clock, Zap, Target, Award, Info, Calendar, AlertCircle, CheckCircle2, Trophy, BookOpen, ThumbsUp, TrendingDown } from 'lucide-react';
 import ActivityHeatmap from '../components/ActivityHeatmap';
 import { t } from '../utils/theme';
 
 export default function SkillReport() {
-  const { tasks, getSkillData, courses, getWeeklyProgress } = useApp();
+  const { tasks, getSkillData, courses, getWeeklyProgress, completedLessons, getCourseProgress } = useApp();
   const skillData = getSkillData();
   const completed = tasks.filter(tsk => tsk.status === 'completed' && tsk.actualTime);
   const weeklyData = getWeeklyProgress();
+
+  // Phase 6: Enhanced skill analysis
+  const getDetailedInsights = () => {
+    if (completed.length === 0) {
+      return {
+        hasData: false,
+        message: 'ยังไม่มีข้อมูลเพียงพอสำหรับการวิเคราะห์ เริ่มทำงานและจับเวลาเพื่อให้ระบบวิเคราะห์ได้'
+      };
+    }
+
+    const insights = {
+      hasData: true,
+      totalCompleted: completed.length,
+      averageAccuracy: skillData.accuracy,
+      strengths: [],
+      improvements: [],
+      trends: [],
+      recommendations: []
+    };
+
+    // Analyze strengths (high accuracy subjects)
+    Object.entries(skillData.bySubject).forEach(([code, data]) => {
+      if (data.avgAccuracy >= 90) {
+        insights.strengths.push({
+          subject: code,
+          accuracy: data.avgAccuracy,
+          tasks: data.tasks,
+          message: `${code}: ประมาณเวลาได้แม่นยำมาก (${data.avgAccuracy}%)`
+        });
+      }
+    });
+
+    // Analyze improvements (low accuracy subjects)
+    Object.entries(skillData.bySubject).forEach(([code, data]) => {
+      if (data.avgAccuracy < 70) {
+        insights.improvements.push({
+          subject: code,
+          accuracy: data.avgAccuracy,
+          tasks: data.tasks,
+          message: `${code}: มักใช้เวลาเกินกว่าที่ประมาณการ ควรเพิ่มเวลาประมาณการ 30%`
+        });
+      }
+    });
+
+    // Analyze trends from weekly data
+    if (weeklyData.length >= 2) {
+      const recent = weeklyData.slice(-3);
+      const avgRecent = recent.reduce((sum, w) => sum + w.count, 0) / recent.length;
+      const older = weeklyData.slice(0, -3);
+      const avgOlder = older.length > 0 ? older.reduce((sum, w) => sum + w.count, 0) / older.length : 0;
+
+      if (avgRecent > avgOlder * 1.2) {
+        insights.trends.push({
+          type: 'positive',
+          message: 'ความคืบหน้าเพิ่มขึ้นอย่างต่อเนื่อง ทำงานได้มากขึ้น'
+        });
+      } else if (avgRecent < avgOlder * 0.8 && avgOlder > 0) {
+        insights.trends.push({
+          type: 'negative',
+          message: 'ความคืบหน้าช้าลงกว่าสัปดาห์ก่อน อาจต้องตรวจสอบสิ่งที่ทำให้ติดขัด'
+        });
+      }
+    }
+
+    // Generate recommendations
+    if (insights.strengths.length > 0) {
+      insights.recommendations.push({
+        type: 'success',
+        message: `คุณทำได้ดีในวิชา ${insights.strengths[0].subject} ลองนำทักษะนี้ไปใช้กับวิชาอื่นได้`
+      });
+    }
+
+    if (insights.improvements.length > 0) {
+      insights.recommendations.push({
+        type: 'warning',
+        message: `วิชา ${insights.improvements[0].subject} ใช้เวลาเกินกว่าคาด ลองแบ่งงานเป็นชิ้นเล็กลงเพื่อประมาณเวลาได้แม่นขึ้น`
+      });
+    }
+
+    if (skillData.accuracy >= 90) {
+      insights.recommendations.push({
+        type: 'success',
+        message: 'ความแม่นยำสูงมาก! ลองรับงานที่ท้าทายมากขึ้นได้'
+      });
+    } else if (skillData.accuracy < 70 && skillData.accuracy > 0) {
+      insights.recommendations.push({
+        type: 'info',
+        message: 'ลองเพิ่มเวลาประมาณการ 20-30% เพื่อลดความกดดันและได้ผลลัพธ์ที่ดีขึ้น'
+      });
+    }
+
+    return insights;
+  };
+
+  const insights = getDetailedInsights();
 
   const subjectData = Object.entries(skillData.bySubject).map(([code, data]) => ({
     name: code,
@@ -235,33 +330,133 @@ export default function SkillReport() {
         </div>
       )}
 
+      {/* Skill Insights Section */}
+      {insights.hasData ? (
+        <div style={{ marginBottom: '24px' }}>
+          <h3 style={{ fontSize: '15px', fontWeight: '700', color: t.text, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Trophy size={16} color={t.accent} /> การวิเคราะห์ทักษะโดยละเอียด
+          </h3>
+
+          {/* Strengths */}
+          {insights.strengths.length > 0 && (
+            <div style={{
+              background: t.successBg, borderRadius: '12px', padding: '14px', marginBottom: '12px',
+              border: `1.5px solid ${t.success}20`
+            }}>
+              <h4 style={{ fontSize: '13px', fontWeight: '700', color: t.success, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CheckCircle2 size={14} /> จุดแข็ง
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {insights.strengths.map((s, i) => (
+                  <div key={i} style={{ fontSize: '12px', color: t.textSec, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <ThumbsUp size={12} color={t.success} style={{ flexShrink: 0 }} />
+                    <span>{s.message}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Improvements */}
+          {insights.improvements.length > 0 && (
+            <div style={{
+              background: t.warningBg, borderRadius: '12px', padding: '14px', marginBottom: '12px',
+              border: `1.5px solid ${t.warning}20`
+            }}>
+              <h4 style={{ fontSize: '13px', fontWeight: '700', color: t.warning, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <TrendingDown size={14} /> จุดพัฒนา
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {insights.improvements.map((imp, i) => (
+                  <div key={i} style={{ fontSize: '12px', color: t.textSec, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <AlertCircle size={12} color={t.warning} style={{ flexShrink: 0 }} />
+                    <span>{imp.message}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Trends */}
+          {insights.trends.length > 0 && (
+            <div style={{
+              background: t.accentBg, borderRadius: '12px', padding: '14px', marginBottom: '12px',
+              border: `1.5px solid ${t.accent}20`
+            }}>
+              <h4 style={{ fontSize: '13px', fontWeight: '700', color: t.accentLight, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <TrendingUp size={14} /> แนวโน้ม
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {insights.trends.map((trend, i) => (
+                  <div key={i} style={{ fontSize: '12px', color: t.textSec, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <BookOpen size={12} color={trend.type === 'positive' ? t.success : t.warning} style={{ flexShrink: 0 }} />
+                    <span>{trend.message}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Recommendations */}
+          {insights.recommendations.length > 0 && (
+            <div style={{
+              background: t.card, borderRadius: '12px', padding: '14px', marginBottom: '12px',
+              border: `1.5px solid ${t.border}`
+            }}>
+              <h4 style={{ fontSize: '13px', fontWeight: '700', color: t.text, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <TrendingUp size={14} color={t.accent} /> คำแนะนำ
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {insights.recommendations.map((rec, i) => (
+                  <div key={i} style={{
+                    fontSize: '12px', color: t.textSec, display: 'flex', alignItems: 'flex-start', gap: '6px',
+                    background: rec.type === 'success' ? t.successBg : rec.type === 'warning' ? t.warningBg : t.cardLight,
+                    padding: '8px', borderRadius: '8px'
+                  }}>
+                    {rec.type === 'success' ? (
+                      <CheckCircle2 size={14} color={t.success} style={{ flexShrink: 0, marginTop: '1px' }} />
+                    ) : rec.type === 'warning' ? (
+                      <AlertCircle size={14} color={t.warning} style={{ flexShrink: 0, marginTop: '1px' }} />
+                    ) : (
+                      <Info size={14} color={t.accent} style={{ flexShrink: 0, marginTop: '1px' }} />
+                    )}
+                    <span>{rec.message}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div style={{
+          background: t.cardLight, borderRadius: '12px', padding: '20px', marginBottom: '24px',
+          textAlign: 'center', border: `1.5px solid ${t.border}`
+        }}>
+          <AlertCircle size={40} color={t.textDim} style={{ margin: '0 auto 12px' }} />
+          <h4 style={{ fontSize: '14px', fontWeight: '700', color: t.text, marginBottom: '6px' }}>
+            ยังไม่มีข้อมูลเพียงพอ
+          </h4>
+          <p style={{ fontSize: '12px', color: t.textMuted, margin: 0 }}>
+            {insights.message}
+          </p>
+        </div>
+      )}
+
       {/* Activity Heatmap */}
       <div style={{ marginBottom: '24px' }}>
         <ActivityHeatmap tasks={tasks} />
       </div>
 
-      {/* Tips */}
+      {/* Quick Tips - Simplified */}
       <div style={{ background: t.accentBg, borderRadius: '14px', padding: '16px' }}>
         <h3 style={{ fontSize: '14px', fontWeight: '700', color: t.accentLight, marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <TrendingUp size={16} /> คำแนะนำสำหรับคุณ
+          <TrendingUp size={16} /> เคล็ดลับการใช้งาน
         </h3>
-        {completed.length === 0 ? (
-          <p style={{ fontSize: '13px', color: t.textMuted, margin: 0 }}>
-            เริ่มทำงานและจับเวลาเพื่อให้ระบบวิเคราะห์ความสามารถของคุณได้
-          </p>
-        ) : skillData.accuracy >= 90 ? (
-          <p style={{ fontSize: '13px', color: t.textSec, margin: 0 }}>
-            คุณประมาณเวลาได้แม่นมาก ลองรับงานที่ท้าทายมากขึ้นได้เลย
-          </p>
-        ) : skillData.accuracy >= 70 ? (
-          <p style={{ fontSize: '13px', color: t.textSec, margin: 0 }}>
-            ดีมาก ลองเพิ่มเวลาประมาณการอีกนิดเพื่อให้ไม่กดดันตัวเองมากเกินไป
-          </p>
-        ) : (
-          <p style={{ fontSize: '13px', color: t.textSec, margin: 0 }}>
-            คุณมักใช้เวลามากกว่าที่คาด ลองตั้งเวลาประมาณการให้มากขึ้น 20-30% เพื่อผลลัพธ์ที่ดีขึ้น
-          </p>
-        )}
+        <div style={{ fontSize: '12px', color: t.textSec, lineHeight: 1.6 }}>
+          <p style={{ margin: '0 0 6px' }}>• ทำงานและจับเวลาสม่ำเสมอเพื่อให้ระบบวิเคราะห์ได้แม่นยำ</p>
+          <p style={{ margin: '0 0 6px' }}>• ตรวจสอบความคืบหน้ารายสัปดาห์เพื่อปรับปรุงตัวเอง</p>
+          <p style={{ margin: '0' }}>• ใช้ข้อมูลความแม่นยำในการตั้งเวลาประมาณการครั้งต่อไป</p>
+        </div>
       </div>
     </div>
   );

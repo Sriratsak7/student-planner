@@ -60,7 +60,7 @@ export default function Dashboard() {
           วัน{dayTH[today.getDay()]}ที่ {today.getDate()} {monthTH[today.getMonth()]} {today.getFullYear() + 543}
         </p>
         <h1 style={{ fontSize: '24px', fontWeight: '700', color: t.text, margin: '4px 0 0', letterSpacing: '-0.3px' }}>
-          สวัสดี! พร้อมทำงานแล้วหรือยัง? 👋
+          สวัสดี! พร้อมทำงานแล้วหรือยัง?
         </h1>
       </div>
 
@@ -108,10 +108,18 @@ export default function Dashboard() {
 
       {/* ── งานที่ควรทำวันนี้ ── */}
       <div style={{ marginBottom: '20px' }}>
-        <SectionTitle icon={<Zap size={16} fill={t.danger} color={t.danger} />} title="งานที่ควรทำวันนี้" />
+        <div style={{ marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '4px' }}>
+            <Zap size={16} fill={t.danger} color={t.danger} />
+            <h3 style={{ fontSize: '15px', fontWeight: '700', color: t.text, margin: 0 }}>งานที่ควรทำวันนี้</h3>
+          </div>
+          <p style={{ fontSize: '12px', color: t.textMuted, margin: 0, paddingLeft: '23px' }}>
+            เรียงตามความเร่งด่วน · ใกล้กำหนด · ใช้เวลานาน · ความสำคัญ
+          </p>
+        </div>
 
         {todayTasks.length === 0 ? (
-          <EmptyCard icon={<CheckCircle2 size={32} color={t.success} />} text="ไม่มีงานค้างอยู่ 🎉" sub="เพิ่มงานใหม่เพื่อเริ่มวางแผน" />
+          <EmptyCard icon={<CheckCircle2 size={32} color={t.success} />} text="ไม่มีงานค้างอยู่" sub="เพิ่มงานใหม่เพื่อเริ่มวางแผน" />
         ) : todayTasks.map((task, i) => (
           <TaskRowCard key={task.id} task={task} rank={i} navigate={navigate} />
         ))}
@@ -204,12 +212,26 @@ function SectionTitle({ icon, title }) {
 function EmptyCard({ icon, text, sub }) {
   return (
     <div style={{
-      textAlign: 'center', padding: '28px 20px',
-      background: t.card, borderRadius: '16px', border: `1px solid ${t.border}`,
+      textAlign: 'center', padding: '32px 20px',
+      background: `linear-gradient(135deg, ${t.card} 0%, ${t.cardLight} 100%)`,
+      borderRadius: '16px',
+      border: `1px solid ${t.border}`,
+      boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
     }}>
-      <div style={{ marginBottom: '8px' }}>{icon}</div>
-      <p style={{ fontSize: '15px', fontWeight: '600', color: t.textSec, margin: 0 }}>{text}</p>
-      {sub && <p style={{ fontSize: '12px', color: t.textMuted, margin: '4px 0 0' }}>{sub}</p>}
+      <div style={{
+        width: '64px',
+        height: '64px',
+        margin: '0 auto 12px',
+        borderRadius: '16px',
+        background: t.accentBg,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+        {icon}
+      </div>
+      <p style={{ fontSize: '16px', fontWeight: '700', color: t.text, margin: '0 0 4px' }}>{text}</p>
+      {sub && <p style={{ fontSize: '13px', color: t.textMuted, margin: 0, lineHeight: 1.5 }}>{sub}</p>}
     </div>
   );
 }
@@ -233,14 +255,30 @@ function TaskRowCard({ task, rank, navigate }) {
   const cColor    = isOverdue ? t.danger : isUrgent ? t.danger : days <= 3 ? t.warning : t.success;
   const cBg       = isOverdue ? t.dangerBg : isUrgent ? t.dangerBg : days <= 3 ? t.warningBg : t.successBg;
   const dayTxt    = isOverdue ? `เกิน ${Math.abs(days)} วัน` : days === 0 ? 'วันนี้!' : `${days} วัน`;
-  const courseColor = '#3b82f6';
+
+  // Calculate reasons for prioritization (V.2 feature)
+  const getTaskReasons = () => {
+    const reasons = [];
+    if (days <= 2 && days >= 0) {
+      reasons.push({ text: 'ใกล้ถึงกำหนด', color: t.danger, icon: '', bg: t.dangerBg });
+    }
+    if (task.estimatedTime >= 1) { // >= 1 hour
+      reasons.push({ text: 'ใช้เวลานาน', color: t.warning, icon: '', bg: t.warningBg });
+    }
+    if (task.priority === 'high') {
+      reasons.push({ text: 'ความสำคัญสูง', color: '#a855f7', icon: '', bg: 'rgba(168,85,247,0.1)' });
+    }
+    return reasons;
+  };
+
+  const reasons = getTaskReasons();
 
   return (
     <div style={{
       background: isOverdue ? t.dangerBg : t.card,
       border: `1px solid ${isOverdue ? t.dangerBorder : isUrgent ? t.warningBorder : t.border}`,
       borderRadius: '14px', padding: '12px 14px', marginBottom: '8px',
-      display: 'flex', alignItems: 'center', gap: '12px',
+      display: 'flex', alignItems: 'flex-start', gap: '12px',
     }}>
       {/* Rank badge */}
       <div style={{
@@ -257,7 +295,25 @@ function TaskRowCard({ task, rank, navigate }) {
           margin: 0, fontWeight: '600', fontSize: '14px', color: t.text,
           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }}>{task.title}</p>
-        <div style={{ display: 'flex', gap: '6px', marginTop: '4px', alignItems: 'center' }}>
+
+        {/* Reason badges (V.2 feature) */}
+        {reasons.length > 0 && (
+          <div style={{ display: 'flex', gap: '4px', marginTop: '6px', flexWrap: 'wrap' }}>
+            {reasons.map((reason, idx) => (
+              <span key={idx} style={{
+                fontSize: '10px', padding: '3px 8px', borderRadius: '6px',
+                background: reason.bg, color: reason.color,
+                fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '3px',
+                border: `1px solid ${reason.color}30`,
+              }}>
+                <span>{reason.icon}</span>
+                {reason.text}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '6px', marginTop: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{
             fontSize: '11px', padding: '2px 7px', borderRadius: '6px',
             background: t.accentBg, color: t.accentLight, fontWeight: '600',
@@ -266,18 +322,47 @@ function TaskRowCard({ task, rank, navigate }) {
             fontSize: '11px', padding: '2px 7px', borderRadius: '6px',
             background: pColor[task.priority] + '20', color: pColor[task.priority], fontWeight: '600',
           }}>{pLabel[task.priority]}</span>
-          <span style={{ fontSize: '11px', color: t.textMuted }}>{task.estimatedTime < 1 ? `${task.estimatedTime * 60 | 0}นาที` : `${task.estimatedTime}ชม.`}</span>
+          <span style={{ fontSize: '11px', color: t.textMuted }}>
+            {task.estimatedTime < 1 ? `${task.estimatedTime * 60 | 0}นาที` : `${task.estimatedTime}ชม.`}
+          </span>
         </div>
       </div>
 
-      {/* Days badge */}
+      {/* Enhanced countdown badge (V.2 feature - more prominent) */}
       <div style={{
-        background: cBg, borderRadius: '10px', padding: '5px 9px',
-        textAlign: 'center', flexShrink: 0, minWidth: '52px',
-        border: `1px solid ${cColor}30`,
+        background: isOverdue || isUrgent
+          ? 'linear-gradient(135deg, #dc2626, #b91c1c)'
+          : days <= 3
+          ? 'linear-gradient(135deg, #f59e0b, #d97706)'
+          : 'linear-gradient(135deg, #10b981, #059669)',
+        borderRadius: '12px',
+        padding: '8px 10px',
+        textAlign: 'center',
+        flexShrink: 0,
+        minWidth: '62px',
+        border: `2px solid ${isOverdue || isUrgent ? '#dc262650' : days <= 3 ? '#f59e0b50' : '#10b98150'}`,
+        boxShadow: isOverdue || isUrgent
+          ? '0 4px 12px rgba(220,38,38,0.4)'
+          : days <= 3
+          ? '0 4px 12px rgba(245,158,11,0.3)'
+          : '0 2px 8px rgba(16,185,129,0.2)',
       }}>
-        <div style={{ fontSize: '13px', fontWeight: '800', color: cColor, lineHeight: 1 }}>{dayTxt}</div>
-        <div style={{ fontSize: '9px', color: cColor, opacity: 0.7, marginTop: '2px' }}>
+        <div style={{
+          fontSize: '16px',
+          fontWeight: '900',
+          color: '#fff',
+          lineHeight: 1,
+          textShadow: '0 1px 2px rgba(0,0,0,0.3)',
+        }}>
+          {dayTxt}
+        </div>
+        <div style={{
+          fontSize: '9px',
+          color: 'rgba(255,255,255,0.9)',
+          marginTop: '3px',
+          fontWeight: '600',
+          letterSpacing: '0.3px',
+        }}>
           {isOverdue ? 'เกินกำหนด' : 'เหลือ'}
         </div>
       </div>

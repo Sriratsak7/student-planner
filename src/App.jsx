@@ -5,14 +5,13 @@ import SideNav from './components/SideNav';
 import Dashboard from './pages/Dashboard';
 import AddTask from './pages/AddTask';
 import TaskPriority from './pages/TaskPriority';
-import TimerPage from './pages/TimerPage';
+import TimerPage from './pages/TimerPageV2';
 import CoursePlanner from './pages/CoursePlanner';
 import SkillReport from './pages/SkillReport';
 import AddCourse from './pages/AddCourse';
 import TaskAnalysis from './pages/TaskAnalysis';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock } from 'lucide-react';
 import { t } from './utils/theme';
 import { easeIOS, dur } from './utils/motion';
 
@@ -89,7 +88,7 @@ function TimerWidget({ isDesktop }) {
         borderRadius: 16, padding: '12px 18px', maxWidth: 320,
       }}>
         <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <Clock size={17} color="#fff" />
+          <span style={{ fontSize: 18 }}>⏱️</span>
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>
@@ -117,7 +116,7 @@ function TimerWidget({ isDesktop }) {
       borderRadius: 14, padding: '10px 16px',
     }}>
       <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <Clock size={14} color="#fff" />
+        <span style={{ fontSize: 14 }}>⏱️</span>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ margin: 0, fontSize: 10, color: 'rgba(255,255,255,0.7)' }}>

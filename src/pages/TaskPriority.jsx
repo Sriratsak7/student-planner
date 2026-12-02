@@ -14,32 +14,128 @@ function daysUntil(dateStr) {
   return Math.ceil(diff / 86400000);
 }
 
-function getPriorityReason(task, index) {
+// Priority Score System (คะแนนสูง = ควรทำก่อน)
+function calculatePriorityScore(task) {
+  let score = 0;
+  const days = daysUntil(task.deadline);
+  
+  // 1. Due Date Score (40 points max) - ใกล้ส่งมาก = คะแนนสูง
+  if (days < 0) {
+    score += 40; // เกินกำหนด = เร่งด่วนที่สุด
+  } else if (days === 0) {
+    score += 38; // วันนี้
+  } else if (days === 1) {
+    score += 35; // พรุ่งนี้
+  } else if (days === 2) {
+    score += 32; // 2 วัน
+  } else if (days <= 7) {
+    score += 25; // สัปดาห์นี้
+  } else if (days <= 14) {
+    score += 15; // 2 สัปดาห์
+  } else {
+    score += 5; // มากกว่า 2 สัปดาห์
+  }
+  
+  // 2. Estimated Time Score (30 points max) - ใช้เวลานาน = ควรทำก่อน
+  const time = task.estimatedTime || 0;
+  if (time >= 5) {
+    score += 30; // 5+ ชม.
+  } else if (time >= 3) {
+    score += 25; // 3-4 ชม.
+  } else if (time >= 2) {
+    score += 20; // 2-3 ชม.
+  } else if (time >= 1) {
+    score += 15; // 1-2 ชม.
+  } else {
+    score += 10; // น้อยกว่า 1 ชม.
+  }
+  
+  // 3. Priority Level Score (20 points max)
+  if (task.priority === 'high') {
+    score += 20;
+  } else if (task.priority === 'medium') {
+    score += 12;
+  } else {
+    score += 5;
+  }
+  
+  // 4. Difficulty Score (10 points max)
+  const diff = task.difficulty || 3;
+  score += diff * 2; // 1 ดาว = 2 คะแนน, 5 ดาว = 10 คะแนน
+  
+  return Math.round(score);
+}
+
+// Get score breakdown for display
+function getScoreBreakdown(task) {
+  const days = daysUntil(task.deadline);
+  const time = task.estimatedTime || 0;
+  const diff = task.difficulty || 3;
+  
+  let dueDateScore = 0;
+  if (days < 0) dueDateScore = 40;
+  else if (days === 0) dueDateScore = 38;
+  else if (days === 1) dueDateScore = 35;
+  else if (days === 2) dueDateScore = 32;
+  else if (days <= 7) dueDateScore = 25;
+  else if (days <= 14) dueDateScore = 15;
+  else dueDateScore = 5;
+  
+  let timeScore = 0;
+  if (time >= 5) timeScore = 30;
+  else if (time >= 3) timeScore = 25;
+  else if (time >= 2) timeScore = 20;
+  else if (time >= 1) timeScore = 15;
+  else timeScore = 10;
+  
+  let priorityScore = 0;
+  if (task.priority === 'high') priorityScore = 20;
+  else if (task.priority === 'medium') priorityScore = 12;
+  else priorityScore = 5;
+  
+  const difficultyScore = diff * 2;
+  
+  return {
+    total: dueDateScore + timeScore + priorityScore + difficultyScore,
+    dueDate: { score: dueDateScore, max: 40, label: 'วันกำหนดส่ง' },
+    time: { score: timeScore, max: 30, label: 'เวลาที่ใช้' },
+    priority: { score: priorityScore, max: 20, label: 'ระดับความสำคัญ' },
+    difficulty: { score: difficultyScore, max: 10, label: 'ความยาก' }
+  };
+}
+
+function getPriorityReason(task) {
   const days = daysUntil(task.deadline);
   const reasons = [];
 
+  // Due date reason (ทุกงานจะมี)
   if (days < 0) {
     reasons.push({ icon: AlertTriangle, text: `เกินกำหนด ${Math.abs(days)} วันแล้ว`, color: t.danger });
   } else if (days === 0) {
-    reasons.push({ icon: Zap, text: 'ถึงกำหนดส่งวันนี้!', color: t.danger });
-  } else if (days <= 2) {
-    reasons.push({ icon: Clock, text: `ใกล้ถึงกำหนด เหลือ ${days} วัน`, color: t.warning });
+    reasons.push({ icon: Zap, text: 'ถึงกำหนดส่งวันนี้', color: t.danger });
+  } else if (days === 1) {
+    reasons.push({ icon: Clock, text: 'ส่งพรุ่งนี้', color: t.warning });
+  } else if (days === 2) {
+    reasons.push({ icon: Clock, text: 'เหลือ 2 วัน', color: t.warning });
+  } else if (days <= 7) {
+    reasons.push({ icon: Clock, text: `ส่งสัปดาห์นี้ (${days} วัน)`, color: t.accentLight });
+  } else {
+    reasons.push({ icon: Clock, text: `เหลือ ${days} วัน`, color: t.textMuted });
   }
 
+  // Time reason
+  if (task.estimatedTime >= 3) {
+    reasons.push({ icon: Timer, text: `ใช้เวลานาน (${task.estimatedTime} ชม.)`, color: t.warning });
+  }
+
+  // Priority reason
   if (task.priority === 'high') {
     reasons.push({ icon: Star, text: 'ความสำคัญสูง', color: t.danger });
   }
 
-  if (task.estimatedTime >= 3) {
-    reasons.push({ icon: Timer, text: `ใช้เวลานาน ${task.estimatedTime} ชม.`, color: t.warning });
-  }
-
+  // Difficulty reason
   if (task.difficulty >= 4) {
-    reasons.push({ icon: Flame, text: `งานยากระดับ ${task.difficulty}`, color: t.danger });
-  }
-
-  if (reasons.length === 0 && index === 0) {
-    reasons.push({ icon: Lightbulb, text: 'เริ่มจากงานนี้ก่อน', color: t.accent });
+    reasons.push({ icon: Flame, text: `งานยาก (${task.difficulty}/5)`, color: t.warning });
   }
 
   return reasons;
@@ -163,18 +259,39 @@ export default function TaskPriority() {
   const [filter, setFilter] = useState('pending');
   const [completeModal, setCompleteModal] = useState(null);
   const [deleteModal, setDeleteModal] = useState(null);
+  const [showAlgorithm, setShowAlgorithm] = useState(false);
+  const [expandedScore, setExpandedScore] = useState(null);
 
   const filtered = tasks
-    .filter(tsk => filter === 'all' ? true : tsk.status === filter)
+    .filter(tsk => {
+      if (filter === 'all') return true;
+      if (filter === 'completed') return tsk.status === 'completed';
+      if (filter === 'overdue') return tsk.status === 'pending' && daysUntil(tsk.deadline) < 0;
+      if (filter === 'in_progress') return tsk.status === 'pending' && (tsk.loggedTime > 0);
+      if (filter === 'pending') return tsk.status === 'pending' && !tsk.loggedTime;
+      return true;
+    })
     .sort((a, b) => {
+      // Completed tasks มาหลังเสมอ
       if (a.status === 'completed' && b.status !== 'completed') return 1;
       if (a.status !== 'completed' && b.status === 'completed') return -1;
-      const urgencyA = (new Date(a.deadline) - new Date()) / 3600000 / (a.estimatedTime || 1);
-      const urgencyB = (new Date(b.deadline) - new Date()) / 3600000 / (b.estimatedTime || 1);
-      return urgencyA - urgencyB;
+      
+      // เรียงตาม Priority Score (สูง → ต่ำ)
+      const scoreA = calculatePriorityScore(a);
+      const scoreB = calculatePriorityScore(b);
+      return scoreB - scoreA;
     });
 
   const getCourseColor = (code) => courses.find(c => c.code === code)?.color || t.accent;
+
+  // นับจำนวนงานแต่ละสถานะ
+  const counts = {
+    pending: tasks.filter(t => t.status === 'pending' && !t.loggedTime).length,
+    in_progress: tasks.filter(t => t.status === 'pending' && t.loggedTime > 0).length,
+    overdue: tasks.filter(t => t.status === 'pending' && daysUntil(t.deadline) < 0).length,
+    completed: tasks.filter(t => t.status === 'completed').length,
+    all: tasks.length
+  };
 
   return (
     <div style={{ padding: '20px 16px 100px' }}>
@@ -182,26 +299,138 @@ export default function TaskPriority() {
         ลำดับความสำคัญ
       </h1>
       <p style={{ color: t.textMuted, fontSize: '13px', marginBottom: '16px' }}>
-        เรียงตามความเร่งด่วนและวันกำหนดส่งอัตโนมัติ
+        เรียงตามอัลกอริทึมอัจฉริยะ
       </p>
 
+      {/* Algorithm Explanation Panel */}
+      <div style={{
+        background: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)',
+        borderRadius: '16px',
+        padding: '16px',
+        marginBottom: '16px',
+        color: '#fff'
+      }}>
+        <button
+          onClick={() => setShowAlgorithm(!showAlgorithm)}
+          style={{
+            width: '100%',
+            background: 'none',
+            border: 'none',
+            color: '#fff',
+            cursor: 'pointer',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: 0,
+            fontSize: '14px',
+            fontWeight: '700'
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Lightbulb size={18} />
+            วิธีการจัดลำดับความสำคัญ
+          </span>
+          <span style={{ fontSize: '12px', opacity: 0.8 }}>
+            {showAlgorithm ? 'ซ่อน ▲' : 'แสดง ▼'}
+          </span>
+        </button>
+
+        {showAlgorithm && (
+          <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.2)' }}>
+            <p style={{ fontSize: '13px', marginBottom: '12px', opacity: 0.9 }}>
+              ระบบคำนวณคะแนนลำดับความสำคัญจาก 4 ปัจจัย:
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ 
+                  width: '40%', 
+                  height: '8px', 
+                  background: 'rgba(255,255,255,0.3)', 
+                  borderRadius: '4px',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{ width: '100%', height: '100%', background: '#fff' }} />
+                </div>
+                <span style={{ fontSize: '12px' }}>40% วันกำหนดส่ง</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ 
+                  width: '30%', 
+                  height: '8px', 
+                  background: 'rgba(255,255,255,0.3)', 
+                  borderRadius: '4px',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{ width: '100%', height: '100%', background: '#fff' }} />
+                </div>
+                <span style={{ fontSize: '12px' }}>30% เวลาที่ใช้</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ 
+                  width: '20%', 
+                  height: '8px', 
+                  background: 'rgba(255,255,255,0.3)', 
+                  borderRadius: '4px',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{ width: '100%', height: '100%', background: '#fff' }} />
+                </div>
+                <span style={{ fontSize: '12px' }}>20% ความสำคัญ</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ 
+                  width: '10%', 
+                  height: '8px', 
+                  background: 'rgba(255,255,255,0.3)', 
+                  borderRadius: '4px',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{ width: '100%', height: '100%', background: '#fff' }} />
+                </div>
+                <span style={{ fontSize: '12px' }}>10% ความยาก</span>
+              </div>
+            </div>
+            <p style={{ fontSize: '12px', marginTop: '12px', opacity: 0.8 }}>
+              คะแนนสูง = ควรทำก่อน
+            </p>
+          </div>
+        )}
+      </div>
+
       {/* Filter tabs */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-        {[['pending', 'งานค้าง'], ['completed', 'เสร็จแล้ว'], ['all', 'ทั้งหมด']].map(([val, label]) => {
-          const count = val === 'all' ? tasks.length : val === 'pending' ? tasks.filter(tsk => tsk.status === 'pending').length : tasks.filter(tsk => tsk.status === 'completed').length;
+      <div style={{ display: 'flex', gap: '6px', marginBottom: '16px', overflowX: 'auto', paddingBottom: '4px' }}>
+        {[
+          ['pending', 'ยังไม่เริ่ม', '🔵'],
+          ['in_progress', 'กำลังทำ', '🟡'],
+          ['overdue', 'เกินกำหนด', '🔴'],
+          ['completed', 'เสร็จแล้ว', '🟢'],
+          ['all', 'ทั้งหมด', '⚪']
+        ].map(([val, label, emoji]) => {
+          const count = counts[val];
           return (
             <button key={val} onClick={() => setFilter(val)} style={{
-              padding: '8px 14px', borderRadius: '999px', border: '2px solid',
+              padding: '8px 12px', 
+              borderRadius: '999px', 
+              border: '2px solid',
               borderColor: filter === val ? t.accent : t.border,
               background: filter === val ? t.accent : t.card,
               color: filter === val ? '#fff' : t.textSec,
-              cursor: 'pointer', fontSize: '13px', fontWeight: '600',
-              display: 'flex', alignItems: 'center', gap: '6px'
+              cursor: 'pointer', 
+              fontSize: '13px', 
+              fontWeight: '600',
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: '6px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0
             }}>
+              <span>{emoji}</span>
               {label}
               <span style={{
                 background: filter === val ? 'rgba(255,255,255,0.25)' : t.cardLight,
-                borderRadius: '999px', padding: '1px 7px', fontSize: '11px'
+                borderRadius: '999px', 
+                padding: '1px 7px', 
+                fontSize: '11px'
               }}>{count}</span>
             </button>
           );
@@ -217,7 +446,9 @@ export default function TaskPriority() {
         const days = daysUntil(task.deadline);
         const isOverdue = days < 0 && task.status === 'pending';
         const isUrgent = days <= 1 && task.status === 'pending';
-        const reasons = task.status === 'pending' ? getPriorityReason(task, i) : [];
+        const reasons = task.status === 'pending' ? getPriorityReason(task) : [];
+        const scoreBreakdown = task.status === 'pending' ? getScoreBreakdown(task) : null;
+        const isInProgress = task.status === 'pending' && task.loggedTime > 0;
 
         return (
           <div key={task.id} style={{
@@ -255,6 +486,37 @@ export default function TaskPriority() {
                   }}>{priorityLabel[task.priority]}</span>
                 </div>
 
+                {/* Status Badge */}
+                {task.status === 'pending' && (
+                  <div style={{ display: 'flex', gap: '6px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                    {isOverdue ? (
+                      <span style={{
+                        fontSize: '11px', padding: '3px 8px', borderRadius: '999px',
+                        background: t.dangerBg, color: t.danger, fontWeight: '700',
+                        display: 'inline-flex', alignItems: 'center', gap: '3px'
+                      }}>
+                        🔴 เกินกำหนด
+                      </span>
+                    ) : isInProgress ? (
+                      <span style={{
+                        fontSize: '11px', padding: '3px 8px', borderRadius: '999px',
+                        background: t.warningBg, color: t.warning, fontWeight: '700',
+                        display: 'inline-flex', alignItems: 'center', gap: '3px'
+                      }}>
+                        🟡 กำลังทำ
+                      </span>
+                    ) : (
+                      <span style={{
+                        fontSize: '11px', padding: '3px 8px', borderRadius: '999px',
+                        background: t.accentBg, color: t.accentLight, fontWeight: '700',
+                        display: 'inline-flex', alignItems: 'center', gap: '3px'
+                      }}>
+                        🔵 ยังไม่เริ่ม
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', gap: '6px', marginTop: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <Tag color={getCourseColor(task.subject)} text={task.subject} />
                   <Tag color={t.textMuted} text={`กำหนดส่ง ${task.deadline}`} icon={<Clock size={10} />} />
@@ -272,6 +534,7 @@ export default function TaskPriority() {
                   </div>
                 </div>
 
+                {/* Reason Badges */}
                 {reasons.length > 0 && (
                   <div style={{ marginTop: '8px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                     {reasons.map((reason, ri) => {
@@ -289,6 +552,7 @@ export default function TaskPriority() {
                   </div>
                 )}
 
+                {/* Countdown Badge */}
                 {task.status === 'pending' && (
                   <div style={{
                     marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px',
@@ -301,6 +565,69 @@ export default function TaskPriority() {
                     }}>
                       {isOverdue ? `เกิน ${Math.abs(days)} วัน` : days === 0 ? 'วันนี้!' : `เหลือ ${days} วัน`}
                     </span>
+                  </div>
+                )}
+
+                {/* Score Breakdown (Expandable) */}
+                {scoreBreakdown && (
+                  <div style={{ marginTop: '8px' }}>
+                    <button
+                      onClick={() => setExpandedScore(expandedScore === task.id ? null : task.id)}
+                      style={{
+                        background: t.accentBg,
+                        border: `1px solid ${t.accent}30`,
+                        borderRadius: '8px',
+                        padding: '6px 10px',
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        color: t.accentLight,
+                        fontWeight: '600',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        width: '100%'
+                      }}
+                    >
+                      <Lightbulb size={12} />
+                      {expandedScore === task.id ? 'ซ่อนคะแนน' : `คะแนนลำดับ: ${scoreBreakdown.total}/100`}
+                      <span style={{ marginLeft: 'auto', fontSize: '10px' }}>
+                        {expandedScore === task.id ? '▲' : '▼'}
+                      </span>
+                    </button>
+
+                    {expandedScore === task.id && (
+                      <div style={{
+                        marginTop: '8px',
+                        padding: '10px',
+                        background: t.cardLight,
+                        borderRadius: '8px',
+                        fontSize: '12px'
+                      }}>
+                        {[scoreBreakdown.dueDate, scoreBreakdown.time, scoreBreakdown.priority, scoreBreakdown.difficulty].map((item, idx) => (
+                          <div key={idx} style={{ marginBottom: idx < 3 ? '8px' : 0 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                              <span style={{ color: t.textSec }}>{item.label}</span>
+                              <span style={{ color: t.text, fontWeight: '700' }}>{item.score}/{item.max}</span>
+                            </div>
+                            <div style={{
+                              width: '100%',
+                              height: '6px',
+                              background: t.border,
+                              borderRadius: '3px',
+                              overflow: 'hidden'
+                            }}>
+                              <div style={{
+                                width: `${(item.score / item.max) * 100}%`,
+                                height: '100%',
+                                background: t.accent,
+                                borderRadius: '3px',
+                                transition: 'width 0.3s ease'
+                              }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
