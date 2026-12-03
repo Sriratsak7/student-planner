@@ -70,7 +70,47 @@ export function AppProvider({ children }) {
       }
       return parsed;
     }
-    return { taskId: null, elapsedSeconds: 0, running: false, startTime: null };
+    return { 
+      taskId: null, 
+      elapsedSeconds: 0, 
+      running: false, 
+      startTime: null,
+      mode: 'pomodoro', // 'pomodoro' or 'stopwatch'
+      pomodoroSettings: { work: 25, shortBreak: 5, longBreak: 15, rounds: 4 },
+      currentRound: 1,
+      isBreak: false
+    };
+  });
+
+  // Pet & Gamification state
+  const [petState, setPetState] = useState(() => {
+    const saved = localStorage.getItem('petState');
+    if (saved) return JSON.parse(saved);
+    return {
+      type: null, // 'cat', 'dog', 'dino' - null means not chosen yet
+      name: '',
+      happiness: 100,
+      health: 100,
+      level: 1,
+      exp: 0,
+      expToNext: 100,
+      evolutionStage: 1, // 1=baby, 2=teen, 3=adult
+      lastFed: null,
+      lastPlayed: null,
+      lastPetted: null,
+      createdAt: null
+    };
+  });
+
+  const [userProgress, setUserProgress] = useState(() => {
+    const saved = localStorage.getItem('userProgress');
+    if (saved) return JSON.parse(saved);
+    return {
+      totalStudyTime: 0, // in hours
+      totalSessions: 0,
+      achievements: [],
+      studyHistory: [] // { date, duration, taskId, exp }
+    };
   });
 
   // Completed lessons tracking — which course weeks are marked as studied
@@ -91,6 +131,8 @@ export function AppProvider({ children }) {
   useEffect(() => { localStorage.setItem('teachers', JSON.stringify(teachers)); }, [teachers]);
   useEffect(() => { localStorage.setItem('timerState', JSON.stringify(timerState)); }, [timerState]);
   useEffect(() => { localStorage.setItem('completedLessons', JSON.stringify(completedLessons)); }, [completedLessons]);
+  useEffect(() => { localStorage.setItem('petState', JSON.stringify(petState)); }, [petState]);
+  useEffect(() => { localStorage.setItem('userProgress', JSON.stringify(userProgress)); }, [userProgress]);
 
   const addTeacher = (teacher) => {
     setTeachers(prev => [...prev, { ...teacher, id: Date.now() }]);
@@ -498,15 +540,191 @@ export function AppProvider({ children }) {
     return insights;
   };
 
+  // ─── Pet & Gamification functions ─────────────────────────────
+
+  const choosePet = (type, name) => {
+    setPetState({
+      type,
+      name: name || (type === 'cat' ? 'Meow' : type === 'dog' ? 'Woof' : 'Dino'),
+      happiness: 100,
+      health: 100,
+      level: 1,
+      exp: 0,
+      expToNext: 100,
+      evolutionStage: 1,
+      lastFed: Date.now(),
+      lastPlayed: Date.now(),
+      lastPetted: Date.now(),
+      createdAt: Date.now()
+    });
+  };
+
+  const feedPet = () => {
+    setPetState(prev => {
+      const timeSinceLastFeed = prev.lastFed ? (Date.now() - prev.lastFed) / 3600000 : 24;
+      if (timeSinceLastFeed < 1) return prev; // Can only feed once per hour
+      return {
+        ...prev,
+        health: Math.min(100, prev.health + 20),
+        happiness: Math.min(100, prev.happiness + 5),
+        lastFed: Date.now()
+      };
+    });
+  };
+
+  const playWithPet = () => {
+    setPetState(prev => {
+      const timeSinceLastPlay = prev.lastPlayed ? (Date.now() - prev.lastPlayed) / 3600000 : 24;
+      if (timeSinceLastPlay < 2) return prev; // Can only play once per 2 hours
+      return {
+        ...prev,
+        happiness: Math.min(100, prev.happiness + 15),
+        health: Math.max(0, prev.health - 5), // Playing uses energy
+        lastPlayed: Date.now()
+      };
+    });
+  };
+
+  const petThePet = () => {
+    setPetState(prev => {
+      const timeSinceLastPet = prev.lastPetted ? (Date.now() - prev.lastPetted) / 1800000 : 24;
+      if (timeSinceLastPet < 1) return prev; // Can pet once per 30 minutes
+      return {
+        ...prev,
+        happiness: Math.min(100, prev.happiness + 10),
+        lastPetted: Date.now()
+      };
+    });
+  };
+
+  const addExp = (amount) => {
+    setPetState(prev => {
+      let newExp = prev.exp + amount;
+      let newLevel = prev.level;
+      let newExpToNext = prev.expToNext;
+      let newStage = prev.evolutionStage;
+
+      // Level up logic
+      while (newExp >= newExpToNext) {
+        newExp -= newExpToNext;
+        newLevel++;
+        newExpToNext = Math.floor(newExpToNext * 1.5);
+
+        // Evolution stages: 1-5=baby, 6-15=teen, 16+=adult
+        if (newLevel >= 16 && newStage < 3) newStage = 3;
+        else if (newLevel >= 6 && newStage < 2) newStage = 2;
+      }
+
+      return {
+        ...prev,
+        exp: newExp,
+        level: newLevel,
+        expToNext: newExpToNext,
+        evolutionStage: newStage,
+        happiness: Math.min(100, prev.happiness + 5),
+        health: Math.min(100, prev.health + 3)
+      };
+    });
+  };
+
+  const updatePetHealth = () => {
+    // Called periodically to decrease stats if not taken care of
+    setPetState(prev => {
+      if (!prev.type) return prev;
+      const hoursSinceLastFeed = prev.lastFed ? (Date.now() - prev.lastFed) / 3600000 : 0;
+      const hoursSinceLastPlay = prev.lastPlayed ? (Date.now() - prev.lastPlayed) / 3600000 : 0;
+
+      let healthDelta = 0;
+      let happinessDelta = 0;
+
+      if (hoursSinceLastFeed > 12) healthDelta = -5;
+      if (hoursSinceLastFeed > 24) healthDelta = -10;
+      if (hoursSinceLastPlay > 24) happinessDelta = -5;
+      if (hoursSinceLastPlay > 48) happinessDelta = -10;
+
+      return {
+        ...prev,
+        health: Math.max(0, prev.health + healthDelta),
+        happiness: Math.max(0, prev.happiness + happinessDelta)
+      };
+    });
+  };
+
+  const checkAchievements = (sessionDuration) => {
+    const newAchievements = [];
+    const hours = sessionDuration / 3600;
+
+    // Define achievements
+    const achievements = [
+      { id: 'first_session', title: 'เริ่มต้น', desc: 'ทำงานครั้งแรก', check: () => userProgress.totalSessions === 0 },
+      { id: 'study_1h', title: 'นักเรียนมุ่งมั่น', desc: 'เรียนครบ 1 ชั่วโมง', check: () => hours >= 1 },
+      { id: 'study_10h', title: 'นักเรียนดีเด่น', desc: 'เรียนสะสม 10 ชม.', check: () => userProgress.totalStudyTime + hours >= 10 && userProgress.totalStudyTime < 10 },
+      { id: 'study_50h', title: 'ปรมาจารย์', desc: 'เรียนสะสม 50 ชม.', check: () => userProgress.totalStudyTime + hours >= 50 && userProgress.totalStudyTime < 50 },
+      { id: 'pet_level_5', title: 'เพื่อนซี้', desc: 'เพื่อนสัตว์ Level 5', check: () => petState.level >= 5 },
+      { id: 'pet_level_10', title: 'สหายวิเศษ', desc: 'เพื่อนสัตว์ Level 10', check: () => petState.level >= 10 },
+      { id: 'streak_7', title: 'สัปดาห์ทอง', desc: 'เรียนติดต่อกัน 7 วัน', check: () => false }, // Implement streak logic later
+    ];
+
+    achievements.forEach(ach => {
+      if (!userProgress.achievements.includes(ach.id) && ach.check()) {
+        newAchievements.push(ach);
+      }
+    });
+
+    if (newAchievements.length > 0) {
+      setUserProgress(prev => ({
+        ...prev,
+        achievements: [...prev.achievements, ...newAchievements.map(a => a.id)]
+      }));
+    }
+
+    return newAchievements;
+  };
+
+  const recordStudySession = (duration, taskId) => {
+    const hours = duration / 3600;
+    const exp = Math.floor(hours * 50); // 50 EXP per hour
+
+    setUserProgress(prev => ({
+      ...prev,
+      totalStudyTime: prev.totalStudyTime + hours,
+      totalSessions: prev.totalSessions + 1,
+      studyHistory: [
+        ...prev.studyHistory,
+        {
+          date: new Date().toISOString(),
+          duration: hours,
+          taskId,
+          exp
+        }
+      ].slice(-100) // Keep only last 100 sessions
+    }));
+
+    addExp(exp);
+    const newAchievements = checkAchievements(duration);
+    return { exp, newAchievements };
+  };
+
+  const setTimerMode = (mode) => {
+    setTimerState(prev => ({ ...prev, mode }));
+  };
+
+  const updatePomodoroSettings = (settings) => {
+    setTimerState(prev => ({ ...prev, pomodoroSettings: { ...prev.pomodoroSettings, ...settings } }));
+  };
+
   return (
     <AppContext.Provider value={{
       tasks, courses, timerState, completedLessons, currentWeek, teachers,
+      petState, userProgress,
       addTask, updateTask, deleteTask, completeTask,
       addCourse, addTeacher, deleteTeacher,
       getTimerElapsed, timerStart, timerPause, timerResume, timerReset, timerFinish,
       toggleLesson, isLessonCompleted, getCourseProgress,
       getSkillData, getWeeklyAnalysis, getWeeklyProgress, getTaskAnalysis,
-      setCurrentWeek
+      setCurrentWeek,
+      choosePet, feedPet, playWithPet, petThePet, updatePetHealth, recordStudySession,
+      setTimerMode, updatePomodoroSettings
     }}>
       {children}
     </AppContext.Provider>

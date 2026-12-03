@@ -9,14 +9,17 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
-  overscroll-behavior: none;
-  overflow-y: auto;
+  overscroll-behavior: auto;
+  overflow: visible;
+  overflow-y: scroll;
   scroll-behavior: smooth;
 }
 
 html {
-  overflow-y: auto;
+  overflow: visible;
+  overflow-y: scroll;
   scroll-behavior: smooth;
+  height: auto;
 }
 
 /* ── No tap flash on mobile ──────────────────────────────── */

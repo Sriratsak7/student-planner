@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Planner V2 - Logic Testing Console</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #07090f;
+      color: #f8f9fa;
+      padding: 20px;
+      line-height: 1.6;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 {
+      color: #3b82f6;
+      margin-bottom: 20px;
+      border-bottom: 2px solid #3b82f6;
+      padding-bottom: 10px;
+    }
+    h2 {
+      color: #60a5fa;
+      margin: 30px 0 15px;
+      font-size: 18px;
+    }
+    .test-section {
+      background: #0f1623;
+      border: 1px solid #1e2635;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .test-case {
+      background: #141b2b;
+      border-left: 4px solid #3b82f6;
+      padding: 15px;
+      margin: 10px 0;
+      border-radius: 6px;
+    }
+    .test-case.pass {
+      border-left-color: #10b981;
+      background: #0a3d2e;
+    }
+    .test-case.fail {
+      border-left-color: #ef4444;
+      background: #3d0a0a;
+    }
+    .test-title {
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge.pass { background: #10b981; color: white; }
+    .badge.fail { background: #ef4444; color: white; }
+    .badge.pending { background: #f59e0b; color: white; }
+    .test-details {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-top: 8px;
+      font-family: 'Courier New', monospace;
+    }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 15px;
+      margin: 20px 0;
+    }
+    .summary-card {
+      background: #0f1623;
+      border: 1px solid #1e2635;
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+    }
+    .summary-card .number {
+      font-size: 36px;
+      font-weight: 900;
+      margin: 10px 0;
+    }
+    .summary-card .label {
+      font-size: 12px;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+    .run-btn {
+      background: #3b82f6;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin: 10px 5px;
+    }
+    .run-btn:hover { background: #2563eb; }
+    .run-btn.secondary {
+      background: #64748b;
+    }
+    .run-btn.secondary:hover { background: #475569; }
+    code {
+      background: #1e2635;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧪 Student Planner V2 - Logic Testing Console</h1>
+    
+    <div class="test-section">
+      <h2>🎮 Test Controls</h2>
+      <button class="run-btn" onclick="runAllTests()">▶ Run All Tests</button>
+      <button class="run-btn secondary" onclick="clearResults()">🗑 Clear Results</button>
+      <button class="run-btn secondary" onclick="exportResults()">📄 Export Results</button>
+    </div>
+
+    <div class="summary" id="summary">
+      <div class="summary-card">
+        <div class="label">Total Tests</div>
+        <div class="number" style="color: #3b82f6;" id="total-tests">0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Passed</div>
+        <div class="number" style="color: #10b981;" id="passed-tests">0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Failed</div>
+        <div class="number" style="color: #ef4444;" id="failed-tests">0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Pass Rate</div>
+        <div class="number" style="color: #60a5fa;" id="pass-rate">0%</div>
+      </div>
+    </div>
+
+    <div id="test-results"></div>
+  </div>
+
+  <script>
+    // =====================================================
+    // TEST FUNCTIONS - Logic from actual codebase
+    // =====================================================
+
+    // Priority Score Calculation (from TaskPriority.jsx)
+    function calculatePriorityScore(task) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const deadline = new Date(task.deadline);
+      const daysUntil = Math.ceil((deadline - today) / (1000 * 60 * 60 * 24));
+
+      // Due Date Score (0-100) - closer = higher
+      let dueScore = 0;
+      if (daysUntil <= 0) dueScore = 100;
+      else if (daysUntil === 1) dueScore = 90;
+      else if (daysUntil <= 3) dueScore = 70;
+      else if (daysUntil <= 7) dueScore = 50;
+      else if (daysUntil <= 14) dueScore = 30;
+      else dueScore = 10;
+
+      // Time Required Score (0-100)
+      const timeScore = Math.min(100, (task.estimatedTime / 5) * 100);
+
+      // Priority Level Score (0-100)
+      const priorityMap = { high: 100, medium: 60, low: 30 };
+      const priorityScore = priorityMap[task.priority] || 50;
+
+      // Difficulty Score (0-100) - placeholder
+      const difficultyScore = 50;
+
+      // Weighted Total
+      const totalScore = 
+        (dueScore * 0.4) + 
+        (timeScore * 0.3) + 
+        (priorityScore * 0.2) + 
+        (difficultyScore * 0.1);
+
+      return Math.round(totalScore);
+    }
+
+    // Accuracy Calculation (from AppContext / SkillReport)
+    function calculateAccuracy(estimatedTime, actualTime) {
+      if (!actualTime || actualTime === 0) return 0;
+      return Math.round((estimatedTime / actualTime) * 100);
+    }
+
+    // Progress Calculation (from Course Planner)
+    function calculateProgress(completedCount, totalCount) {
+      if (totalCount === 0) return 0;
+      return Math.round((completedCount / totalCount) * 100);
+    }
+
+    // Weekly Comparison (from Skills Report insights)
+    function analyzeWeeklyTrend(recentAvg, olderAvg) {
+      if (olderAvg === 0) return 'insufficient-data';
+      if (recentAvg > olderAvg * 1.2) return 'positive';
+      if (recentAvg < olderAvg * 0.8) return 'negative';
+      return 'stable';
+    }
+
+    // Countdown Days (from Dashboard)
+    function calculateDaysUntil(deadlineStr) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const deadline = new Date(deadlineStr);
+      deadline.setHours(0, 0, 0, 0);
+      return Math.ceil((deadline - today) / (1000 * 60 * 60 * 24));
+    }
+
+    // =====================================================
+    // TEST SUITE
+    // =====================================================
+
+    const testSuite = {
+      'Priority Score Calculation': [
+        {
+          name: 'Task due today should get high score',
+          test: () => {
+            const today = new Date().toISOString().split('T')[0];
+            const task = {
+              deadline: today,
+              estimatedTime: 3,
+              priority: 'high'
+            };
+            const score = calculatePriorityScore(task);
+            return score >= 80; // Should be high because due today + high priority
+          }
+        },
+        {
+          name: 'Task due in 1 month with low priority should get low score',
+          test: () => {
+            const future = new Date();
+            future.setDate(future.getDate() + 30);
+            const task = {
+              deadline: future.toISOString().split('T')[0],
+              estimatedTime: 1,
+              priority: 'low'
+            };
+            const score = calculatePriorityScore(task);
+            return score <= 40; // Should be low
+          }
+        },
+        {
+          name: 'Task due in 3 days with medium priority should get medium score',
+          test: () => {
+            const threeDays = new Date();
+            threeDays.setDate(threeDays.getDate() + 3);
+            const task = {
+              deadline: threeDays.toISOString().split('T')[0],
+              estimatedTime: 2,
+              priority: 'medium'
+            };
+            const score = calculatePriorityScore(task);
+            return score >= 40 && score <= 70; // Should be medium
+          }
+        }
+      ],
+
+      'Accuracy Calculation': [
+        {
+          name: 'Perfect estimate (100%)',
+          test: () => {
+            const acc = calculateAccuracy(2, 2);
+            return acc === 100;
+          }
+        },
+        {
+          name: 'Faster than estimated (>100%)',
+          test: () => {
+            const acc = calculateAccuracy(3, 2);
+            return acc === 150;
+          }
+        },
+        {
+          name: 'Slower than estimated (<100%)',
+          test: () => {
+            const acc = calculateAccuracy(2, 3);
+            return acc === 67;
+          }
+        },
+        {
+          name: 'Zero actual time should return 0',
+          test: () => {
+            const acc = calculateAccuracy(2, 0);
+            return acc === 0;
+          }
+        }
+      ],
+
+      'Progress Calculation': [
+        {
+          name: '0 out of 8 lessons = 0%',
+          test: () => {
+            return calculateProgress(0, 8) === 0;
+          }
+        },
+        {
+          name: '4 out of 8 lessons = 50%',
+          test: () => {
+            return calculateProgress(4, 8) === 50;
+          }
+        },
+        {
+          name: '8 out of 8 lessons = 100%',
+          test: () => {
+            return calculateProgress(8, 8) === 100;
+          }
+        },
+        {
+          name: 'Zero total should return 0',
+          test: () => {
+            return calculateProgress(0, 0) === 0;
+          }
+        }
+      ],
+
+      'Weekly Trend Analysis': [
+        {
+          name: 'Positive trend (20% increase)',
+          test: () => {
+            return analyzeWeeklyTrend(12, 10) === 'positive';
+          }
+        },
+        {
+          name: 'Negative trend (20% decrease)',
+          test: () => {
+            return analyzeWeeklyTrend(8, 10) === 'negative';
+          }
+        },
+        {
+          name: 'Stable trend (no significant change)',
+          test: () => {
+            return analyzeWeeklyTrend(10, 10) === 'stable';
+          }
+        },
+        {
+          name: 'Insufficient data (older = 0)',
+          test: () => {
+            return analyzeWeeklyTrend(10, 0) === 'insufficient-data';
+          }
+        }
+      ],
+
+      'Date & Countdown': [
+        {
+          name: 'Today should be 0 days',
+          test: () => {
+            const today = new Date().toISOString().split('T')[0];
+            return calculateDaysUntil(today) === 0;
+          }
+        },
+        {
+          name: 'Tomorrow should be 1 day',
+          test: () => {
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            return calculateDaysUntil(tomorrow.toISOString().split('T')[0]) === 1;
+          }
+        },
+        {
+          name: 'Next week should be 7 days',
+          test: () => {
+            const nextWeek = new Date();
+            nextWeek.setDate(nextWeek.getDate() + 7);
+            const days = calculateDaysUntil(nextWeek.toISOString().split('T')[0]);
+            return days >= 6 && days <= 8; // Allow slight variance
+          }
+        }
+      ],
+
+      'Edge Cases': [
+        {
+          name: 'Division by zero should not crash',
+          test: () => {
+            try {
+              calculateAccuracy(2, 0);
+              calculateProgress(0, 0);
+              return true;
+            } catch (e) {
+              return false;
+            }
+          }
+        },
+        {
+          name: 'Negative values handled',
+          test: () => {
+            const acc = calculateAccuracy(-2, 3);
+            return acc <= 0 || acc >= 0; // Should return a number, not crash
+          }
+        },
+        {
+          name: 'Very large numbers',
+          test: () => {
+            try {
+              calculateAccuracy(1000, 999);
+              calculateProgress(999, 1000);
+              return true;
+            } catch (e) {
+              return false;
+            }
+          }
+        }
+      ]
+    };
+
+    // =====================================================
+    // TEST RUNNER
+    // =====================================================
+
+    let testResults = [];
+
+    function runAllTests() {
+      testResults = [];
+      const resultsDiv = document.getElementById('test-results');
+      resultsDiv.innerHTML = '';
+
+      let totalTests = 0;
+      let passedTests = 0;
+      let failedTests = 0;
+
+      for (const [category, tests] of Object.entries(testSuite)) {
+        const section = document.createElement('div');
+        section.className = 'test-section';
+        section.innerHTML = `<h2>📋 ${category}</h2>`;
+
+        tests.forEach((testCase, index) => {
+          totalTests++;
+          let passed = false;
+          let error = null;
+
+          try {
+            passed = testCase.test();
+            if (passed) passedTests++;
+            else failedTests++;
+          } catch (e) {
+            passed = false;
+            failedTests++;
+            error = e.message;
+          }
+
+          testResults.push({
+            category,
+            name: testCase.name,
+            passed,
+            error
+          });
+
+          const testDiv = document.createElement('div');
+          testDiv.className = `test-case ${passed ? 'pass' : 'fail'}`;
+          testDiv.innerHTML = `
+            <div class="test-title">
+              <span class="badge ${passed ? 'pass' : 'fail'}">${passed ? 'PASS' : 'FAIL'}</span>
+              <span>${testCase.name}</span>
+            </div>
+            ${error ? `<div class="test-details">❌ Error: ${error}</div>` : ''}
+          `;
+
+          section.appendChild(testDiv);
+        });
+
+        resultsDiv.appendChild(section);
+      }
+
+      // Update summary
+      document.getElementById('total-tests').textContent = totalTests;
+      document.getElementById('passed-tests').textContent = passedTests;
+      document.getElementById('failed-tests').textContent = failedTests;
+      const passRate = totalTests > 0 ? Math.round((passedTests / totalTests) * 100) : 0;
+      document.getElementById('pass-rate').textContent = passRate + '%';
+    }
+
+    function clearResults() {
+      document.getElementById('test-results').innerHTML = '';
+      testResults = [];
+      document.getElementById('total-tests').textContent = '0';
+      document.getElementById('passed-tests').textContent = '0';
+      document.getElementById('failed-tests').textContent = '0';
+      document.getElementById('pass-rate').textContent = '0%';
+    }
+
+    function exportResults() {
+      const report = {
+        timestamp: new Date().toISOString(),
+        summary: {
+          total: parseInt(document.getElementById('total-tests').textContent),
+          passed: parseInt(document.getElementById('passed-tests').textContent),
+          failed: parseInt(document.getElementById('failed-tests').textContent),
+          passRate: document.getElementById('pass-rate').textContent
+        },
+        results: testResults
+      };
+
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `test-results-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Auto-run on load
+    window.onload = () => {
+      setTimeout(runAllTests, 500);
+    };
+  </script>
+</body>
+</html>

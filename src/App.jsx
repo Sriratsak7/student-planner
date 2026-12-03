@@ -142,13 +142,13 @@ function Layout() {
     return (
       <div style={{ display: 'flex', minHeight: '100vh', background: t.bg }}>
         <SideNav />
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ flex: 1 }}>
           {/* Top bar */}
           <div style={{
             background: t.sidebar, borderBottom: `1px solid ${t.sidebarBorder}`,
             padding: '14px 32px',
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            flexShrink: 0,
+            position: 'sticky', top: 0, zIndex: 10,
           }}>
             <PageTitle />
             <div style={{
@@ -161,7 +161,7 @@ function Layout() {
           </div>
 
           {/* Content */}
-          <div className="scroll-y" style={{ flex: 1, padding: 28 }}>
+          <div style={{ padding: 28, minHeight: 'calc(100vh - 65px)' }}>
             <div style={{
               maxWidth: 900, margin: '0 auto',
               background: t.card, borderRadius: 20,

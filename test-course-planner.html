@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Course Planner Test Console</title>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #07090f;
+      color: #eef2ff;
+      padding: 20px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    h1 { color: #3b82f6; }
+    h2 { color: #60a5fa; margin-top: 30px; }
+    .test-section {
+      background: #0f1623;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 20px;
+      margin: 15px 0;
+    }
+    .status {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-left: 10px;
+    }
+    .pass { background: #34d39922; color: #34d399; }
+    .fail { background: #f8717122; color: #f87171; }
+    .pending { background: #fbbf2422; color: #fbbf24; }
+    .data-box {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 15px;
+      margin: 10px 0;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    button {
+      background: #3b82f6;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      margin: 5px;
+    }
+    button:hover {
+      background: #2563eb;
+    }
+    button.danger {
+      background: #f87171;
+    }
+    button.danger:hover {
+      background: #ef4444;
+    }
+    .result {
+      margin: 10px 0;
+      padding: 10px;
+      border-left: 4px solid #3b82f6;
+      background: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧪 Course Planner Test Console</h1>
+  <p>เครื่องมือทดสอบ Phase 5: Course Planner</p>
+
+  <!-- Test 1: Check Initial Data -->
+  <div class="test-section">
+    <h2>Test 1: Initial Data Load <span id="test1-status" class="status pending">⏳ Pending</span></h2>
+    <button onclick="test1_checkInitialData()">▶ Run Test 1</button>
+    <div id="test1-result" class="result" style="display: none;"></div>
+  </div>
+
+  <!-- Test 2: Check localStorage -->
+  <div class="test-section">
+    <h2>Test 2: localStorage Data <span id="test2-status" class="status pending">⏳ Pending</span></h2>
+    <button onclick="test2_checkLocalStorage()">▶ Run Test 2</button>
+    <button onclick="clearCompletedLessons()" class="danger">🗑️ Clear completedLessons</button>
+    <div id="test2-result" class="result" style="display: none;"></div>
+  </div>
+
+  <!-- Test 3: Simulate Toggle Lesson -->
+  <div class="test-section">
+    <h2>Test 3: Toggle Lesson Status <span id="test3-status" class="status pending">⏳ Pending</span></h2>
+    <button onclick="test3_simulateToggle()">▶ Run Test 3</button>
+    <div id="test3-result" class="result" style="display: none;"></div>
+  </div>
+
+  <!-- Test 4: Progress Calculation -->
+  <div class="test-section">
+    <h2>Test 4: Progress Calculation <span id="test4-status" class="status pending">⏳ Pending</span></h2>
+    <button onclick="test4_testProgressCalc()">▶ Run Test 4</button>
+    <div id="test4-result" class="result" style="display: none;"></div>
+  </div>
+
+  <!-- Test 5: Data Persistence -->
+  <div class="test-section">
+    <h2>Test 5: Data Persistence <span id="test5-status" class="status pending">⏳ Pending</span></h2>
+    <button onclick="test5_testPersistence()">▶ Run Test 5</button>
+    <button onclick="location.reload()">🔄 Refresh Page</button>
+    <div id="test5-result" class="result" style="display: none;"></div>
+  </div>
+
+  <!-- Summary -->
+  <div class="test-section">
+    <h2>📊 Test Summary</h2>
+    <div id="summary">
+      <p>Click "Run All Tests" to execute all tests automatically</p>
+      <button onclick="runAllTests()">▶ Run All Tests</button>
+    </div>
+  </div>
+
+  <script>
+    // Helper: Get courses data
+    function getCourses() {
+      const saved = localStorage.getItem('courses');
+      return saved ? JSON.parse(saved) : [];
+    }
+
+    // Helper: Get completed lessons
+    function getCompletedLessons() {
+      const saved = localStorage.getItem('completedLessons');
+      return saved ? JSON.parse(saved) : {};
+    }
+
+    // Helper: Set completed lessons
+    function setCompletedLessons(data) {
+      localStorage.setItem('completedLessons', JSON.stringify(data));
+    }
+
+    // Helper: Calculate course progress
+    function getCourseProgress(courseId, courses, completed) {
+      const course = courses.find(c => c.id === courseId);
+      if (!course) return { completed: 0, total: 0, percentage: 0 };
+      
+      const completedWeeks = completed[String(courseId)] || [];
+      const completedCount = completedWeeks.filter(w =>
+        course.schedule.some(s => s.week === w)
+      ).length;
+      const total = course.schedule.length;
+      return {
+        completed: completedCount,
+        total,
+        percentage: total > 0 ? Math.round((completedCount / total) * 100) : 0
+      };
+    }
+
+    // Test 1: Check Initial Data
+    function test1_checkInitialData() {
+      const resultDiv = document.getElementById('test1-result');
+      const statusSpan = document.getElementById('test1-status');
+      resultDiv.style.display = 'block';
+      
+      const courses = getCourses();
+      const totalLessons = courses.reduce((sum, c) => sum + c.schedule.length, 0);
+      
+      let result = `<strong>✅ Test 1 Results:</strong><br><br>`;
+      result += `📚 Total Courses: ${courses.length}<br>`;
+      result += `📖 Total Lessons: ${totalLessons}<br><br>`;
+      
+      result += `<div class="data-box">`;
+      courses.forEach(course => {
+        result += `${course.code} (${course.name}):<br>`;
+        result += `  - Lessons: ${course.schedule.length}<br>`;
+        result += `  - Color: ${course.color}<br><br>`;
+      });
+      result += `</div>`;
+      
+      if (courses.length === 3 && totalLessons === 24) {
+        statusSpan.className = 'status pass';
+        statusSpan.textContent = '✅ Passed';
+        result += `<strong style="color: #34d399;">✅ PASS: Initial data correct!</strong>`;
+      } else {
+        statusSpan.className = 'status fail';
+        statusSpan.textContent = '❌ Failed';
+        result += `<strong style="color: #f87171;">❌ FAIL: Expected 3 courses with 24 lessons</strong>`;
+      }
+      
+      resultDiv.innerHTML = result;
+    }
+
+    // Test 2: Check localStorage
+    function test2_checkLocalStorage() {
+      const resultDiv = document.getElementById('test2-result');
+      const statusSpan = document.getElementById('test2-status');
+      resultDiv.style.display = 'block';
+      
+      const completed = getCompletedLessons();
+      
+      let result = `<strong>✅ Test 2 Results:</strong><br><br>`;
+      result += `<div class="data-box">`;
+      result += `completedLessons from localStorage:<br><br>`;
+      result += JSON.stringify(completed, null, 2);
+      result += `</div>`;
+      
+      // Check for duplicates
+      let hasDuplicates = false;
+      Object.keys(completed).forEach(courseId => {
+        const lessons = completed[courseId];
+        const unique = [...new Set(lessons)];
+        if (lessons.length !== unique.length) {
+          hasDuplicates = true;
+          result += `<strong style="color: #f87171;">❌ Found duplicates in course ${courseId}</strong><br>`;
+        }
+      });
+      
+      if (!hasDuplicates) {
+        statusSpan.className = 'status pass';
+        statusSpan.textContent = '✅ Passed';
+        result += `<strong style="color: #34d399;">✅ PASS: No duplicates found!</strong>`;
+      } else {
+        statusSpan.className = 'status fail';
+        statusSpan.textContent = '❌ Failed';
+      }
+      
+      resultDiv.innerHTML = result;
+    }
+
+    // Test 3: Simulate Toggle
+    function test3_simulateToggle() {
+      const resultDiv = document.getElementById('test3-result');
+      const statusSpan = document.getElementById('test3-status');
+      resultDiv.style.display = 'block';
+      
+      const courses = getCourses();
+      const completed = getCompletedLessons();
+      
+      // Simulate toggling week 1 of course 1
+      const courseId = '1';
+      const week = 1;
+      
+      let result = `<strong>✅ Test 3: Simulating Toggle</strong><br><br>`;
+      result += `Testing: Course ID ${courseId}, Week ${week}<br><br>`;
+      
+      // Before
+      const beforeProgress = getCourseProgress(1, courses, completed);
+      result += `<strong>Before Toggle:</strong><br>`;
+      result += `Progress: ${beforeProgress.completed}/${beforeProgress.total} (${beforeProgress.percentage}%)<br><br>`;
+      
+      // Toggle ON
+      let current = completed[courseId] || [];
+      if (!current.includes(week)) {
+        current.push(week);
+      }
+      completed[courseId] = current;
+      setCompletedLessons(completed);
+      
+      const afterToggleOn = getCourseProgress(1, courses, completed);
+      result += `<strong>After Toggle ON:</strong><br>`;
+      result += `Progress: ${afterToggleOn.completed}/${afterToggleOn.total} (${afterToggleOn.percentage}%)<br><br>`;
+      
+      // Toggle OFF
+      current = current.filter(w => w !== week);
+      completed[courseId] = current;
+      setCompletedLessons(completed);
+      
+      const afterToggleOff = getCourseProgress(1, courses, completed);
+      result += `<strong>After Toggle OFF:</strong><br>`;
+      result += `Progress: ${afterToggleOff.completed}/${afterToggleOff.total} (${afterToggleOff.percentage}%)<br><br>`;
+      
+      if (afterToggleOff.completed === beforeProgress.completed) {
+        statusSpan.className = 'status pass';
+        statusSpan.textContent = '✅ Passed';
+        result += `<strong style="color: #34d399;">✅ PASS: Toggle works correctly!</strong>`;
+      } else {
+        statusSpan.className = 'status fail';
+        statusSpan.textContent = '❌ Failed';
+        result += `<strong style="color: #f87171;">❌ FAIL: Toggle logic error</strong>`;
+      }
+      
+      resultDiv.innerHTML = result;
+    }
+
+    // Test 4: Progress Calculation
+    function test4_testProgressCalc() {
+      const resultDiv = document.getElementById('test4-result');
+      const statusSpan = document.getElementById('test4-status');
+      resultDiv.style.display = 'block';
+      
+      const courses = getCourses();
+      let completed = getCompletedLessons();
+      
+      let result = `<strong>✅ Test 4: Progress Calculation</strong><br><br>`;
+      
+      // Set specific completed lessons
+      completed = {
+        '1': [1, 2],     // IT132: 2/8 = 25%
+        '2': [1, 2, 3, 4], // ENG101: 4/8 = 50%
+        '3': []          // BUS201: 0/8 = 0%
+      };
+      setCompletedLessons(completed);
+      
+      let allPass = true;
+      courses.forEach(course => {
+        const progress = getCourseProgress(course.id, courses, completed);
+        result += `<strong>${course.code}:</strong> ${progress.completed}/${progress.total} = ${progress.percentage}%<br>`;
+        
+        // Verify
+        const expected = {
+          1: { completed: 2, total: 8, percentage: 25 },
+          2: { completed: 4, total: 8, percentage: 50 },
+          3: { completed: 0, total: 8, percentage: 0 }
+        }[course.id];
+        
+        if (progress.percentage !== expected.percentage) {
+          allPass = false;
+          result += `  ❌ Expected ${expected.percentage}%<br>`;
+        } else {
+          result += `  ✅ Correct!<br>`;
+        }
+      });
+      
+      // Overall progress
+      const totalLessons = courses.reduce((sum, c) => sum + c.schedule.length, 0);
+      const completedLessons = courses.reduce((sum, c) => {
+        const { completed: count } = getCourseProgress(c.id, courses, completed);
+        return sum + count;
+      }, 0);
+      const overallPercentage = Math.round((completedLessons / totalLessons) * 100);
+      
+      result += `<br><strong>Overall:</strong> ${completedLessons}/${totalLessons} = ${overallPercentage}%<br>`;
+      
+      if (overallPercentage === 25 && allPass) {
+        statusSpan.className = 'status pass';
+        statusSpan.textContent = '✅ Passed';
+        result += `<br><strong style="color: #34d399;">✅ PASS: All calculations correct!</strong>`;
+      } else {
+        statusSpan.className = 'status fail';
+        statusSpan.textContent = '❌ Failed';
+        result += `<br><strong style="color: #f87171;">❌ FAIL: Calculation error (expected 25%)</strong>`;
+      }
+      
+      resultDiv.innerHTML = result;
+    }
+
+    // Test 5: Data Persistence
+    function test5_testPersistence() {
+      const resultDiv = document.getElementById('test5-result');
+      const statusSpan = document.getElementById('test5-status');
+      resultDiv.style.display = 'block';
+      
+      const beforeRefresh = getCompletedLessons();
+      
+      let result = `<strong>✅ Test 5: Data Persistence</strong><br><br>`;
+      result += `<div class="data-box">`;
+      result += `Current completedLessons:<br><br>`;
+      result += JSON.stringify(beforeRefresh, null, 2);
+      result += `</div>`;
+      result += `<br><strong>Instructions:</strong><br>`;
+      result += `1. Note the current data above<br>`;
+      result += `2. Click "🔄 Refresh Page" button<br>`;
+      result += `3. Run Test 2 again after refresh<br>`;
+      result += `4. Verify data is the same<br><br>`;
+      
+      statusSpan.className = 'status pending';
+      statusSpan.textContent = '⏳ Manual Test';
+      
+      resultDiv.innerHTML = result;
+    }
+
+    // Clear completed lessons
+    function clearCompletedLessons() {
+      if (confirm('Are you sure you want to clear all completed lessons data?')) {
+        localStorage.setItem('completedLessons', JSON.stringify({}));
+        alert('✅ Cleared! Refresh the page to see changes.');
+        location.reload();
+      }
+    }
+
+    // Run all tests
+    function runAllTests() {
+      test1_checkInitialData();
+      setTimeout(() => test2_checkLocalStorage(), 100);
+      setTimeout(() => test3_simulateToggle(), 200);
+      setTimeout(() => test4_testProgressCalc(), 300);
+      setTimeout(() => {
+        const summary = document.getElementById('summary');
+        summary.innerHTML = `
+          <strong>📊 All automated tests completed!</strong><br><br>
+          Check each test section above for results.<br>
+          Test 5 (Data Persistence) requires manual refresh.
+        `;
+      }, 400);
+    }
+
+    // Auto-run on load
+    window.addEventListener('load', () => {
+      console.log('Course Planner Test Console loaded');
+    });
+  </script>
+</body>
+</html>

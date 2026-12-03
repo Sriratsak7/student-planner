@@ -1,0 +1,1060 @@
+import { useState, useEffect, useRef } from 'react';
+import { useApp } from '../context/AppContext';
+import { motion, AnimatePresence } from 'framer-motion';
+import { slideUp, fadeIn } from '../utils/motion';
+import { t } from '../utils/theme';
+
+// Updated glass card style - more prominent
+const glassCard = {
+  background: 'linear-gradient(135deg, rgba(20, 30, 50, 0.6) 0%, rgba(15, 20, 35, 0.8) 100%)',
+  backdropFilter: 'blur(20px)',
+  border: '1px solid rgba(59, 130, 246, 0.2)',
+  boxShadow: '0 10px 40px rgba(0, 0, 0, 0.5)',
+  borderRadius: '24px',
+};
+
+export default function TimerPage() {
+  const {
+    tasks, timerState, petState, userProgress,
+    getTimerElapsed, timerStart, timerPause, timerResume, timerReset, timerFinish,
+    choosePet, feedPet, playWithPet, petThePet, recordStudySession,
+    setTimerMode, updatePomodoroSettings
+  } = useApp();
+
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const [showFinishModal, setShowFinishModal] = useState(false);
+  const [finishData, setFinishData] = useState(null);
+  const [currentElapsed, setCurrentElapsed] = useState(0);
+  const [showPetSelector, setShowPetSelector] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [showReports, setShowReports] = useState(false);
+  const [petAnimation, setPetAnimation] = useState('idle');
+  const [showInteractionFeedback, setShowInteractionFeedback] = useState('');
+  const [newAchievements, setNewAchievements] = useState([]);
+
+  const intervalRef = useRef(null);
+
+  // Update elapsed time every second
+  useEffect(() => {
+    if (timerState.running) {
+      intervalRef.current = setInterval(() => {
+        setCurrentElapsed(getTimerElapsed());
+      }, 1000);
+    } else {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      setCurrentElapsed(getTimerElapsed());
+    }
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [timerState.running, getTimerElapsed]);
+
+  // Pet animation based on timer state
+  useEffect(() => {
+    if (!petState.type) return;
+    if (timerState.running) {
+      setPetAnimation('focus');
+    } else {
+      setPetAnimation('idle');
+    }
+  }, [timerState.running, petState.type]);
+
+  // Check for Pomodoro completion
+  useEffect(() => {
+    if (timerState.mode === 'pomodoro' && timerState.running) {
+      const targetSeconds = timerState.isBreak
+        ? (timerState.currentRound % timerState.pomodoroSettings.rounds === 0
+            ? timerState.pomodoroSettings.longBreak
+            : timerState.pomodoroSettings.shortBreak) * 60
+        : timerState.pomodoroSettings.work * 60;
+
+      if (currentElapsed >= targetSeconds) {
+        handlePomodoroComplete();
+      }
+    }
+  }, [currentElapsed, timerState.mode, timerState.isBreak, timerState.running]);
+
+  const handlePomodoroComplete = () => {
+    // Play notification sound (placeholder)
+    if (timerState.isBreak) {
+      // Break complete, start next work round
+      alert('พักเสร็จแล้ว! กลับมาเรียนต่อกันเถอะ 📚');
+      timerStart(timerState.taskId);
+    } else {
+      // Work round complete, start break
+      const nextRound = timerState.currentRound + 1;
+      alert(`เรียนครบ 1 รอบแล้ว! พักสักหน่อย ☕`);
+      // For now, just pause and let user decide
+      timerPause();
+    }
+  };
+
+  const handleStart = () => {
+    if (!selectedTaskId) {
+      alert('กรุณาเลือกงานที่จะทำก่อน');
+      return;
+    }
+    if (!petState.type) {
+      setShowPetSelector(true);
+      return;
+    }
+    timerStart(selectedTaskId);
+  };
+
+  const handleFinish = () => {
+    if (!timerState.taskId) return;
+    const result = timerFinish();
+    const duration = getTimerElapsed();
+    
+    // Record session and get EXP
+    const { exp, newAchievements: achieves } = recordStudySession(duration, result.taskId);
+    
+    const task = tasks.find(t => t.id === result.taskId);
+    const accuracy = task
+      ? Math.min((task.estimatedTime / result.hours) * 100, 150)
+      : 100;
+
+    setFinishData({
+      task: task?.title || 'ไม่ระบุ',
+      hours: result.hours,
+      accuracy: Math.round(accuracy),
+      exp,
+      newLevel: petState.level
+    });
+    setNewAchievements(achieves);
+    setShowFinishModal(true);
+    setPetAnimation('happy');
+    setTimeout(() => setPetAnimation('idle'), 3000);
+  };
+
+  const handlePetInteraction = (type) => {
+    if (!petState.type) return;
+    
+    switch (type) {
+      case 'feed':
+        feedPet();
+        setShowInteractionFeedback('🍖 อร่อย!');
+        setPetAnimation('eating');
+        break;
+      case 'play':
+        playWithPet();
+        setShowInteractionFeedback('🎾 สนุกจัง!');
+        setPetAnimation('playing');
+        break;
+      case 'pet':
+        petThePet();
+        setShowInteractionFeedback('💕 รัก!');
+        setPetAnimation('happy');
+        break;
+    }
+    
+    setTimeout(() => {
+      setShowInteractionFeedback('');
+      setPetAnimation(timerState.running ? 'focus' : 'idle');
+    }, 2000);
+  };
+
+  const formatTime = (seconds) => {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const pendingTasks = tasks.filter(t => t.status === 'pending');
+  const selectedTask = tasks.find(t => t.id === (selectedTaskId || timerState.taskId));
+
+  // Pet visual component
+  const PetVisual = () => {
+    if (!petState.type) return null;
+
+    const getPetEmoji = () => {
+      const stage = petState.evolutionStage;
+      const type = petState.type;
+      
+      if (type === 'cat') {
+        if (stage === 1) return '🐱';
+        if (stage === 2) return '🐈';
+        return '🦁';
+      } else if (type === 'dog') {
+        if (stage === 1) return '🐶';
+        if (stage === 2) return '🐕';
+        return '🐺';
+      } else if (type === 'dino') {
+        if (stage === 1) return '🦖';
+        if (stage === 2) return '🦕';
+        return '🐉';
+      }
+    };
+
+    const getAnimationClass = () => {
+      switch (petAnimation) {
+        case 'focus': return 'animate-bounce-slow';
+        case 'happy': return 'animate-bounce';
+        case 'eating': return 'animate-wiggle';
+        case 'playing': return 'animate-spin-slow';
+        default: return 'animate-float';
+      }
+    };
+
+    return (
+      <div className="relative">
+        {/* Pet character with glow effect */}
+        <div className="relative inline-block">
+          <div
+            className="absolute inset-0 blur-3xl opacity-30"
+            style={{
+              background: `radial-gradient(circle, ${t.accent} 0%, transparent 70%)`,
+              transform: 'scale(1.5)',
+            }}
+          />
+          <motion.div
+            className={`text-9xl ${getAnimationClass()} relative z-10`}
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 200 }}
+            style={{ filter: 'drop-shadow(0 0 20px rgba(59, 130, 246, 0.3))' }}
+          >
+            {getPetEmoji()}
+          </motion.div>
+        </div>
+        
+        {showInteractionFeedback && (
+          <motion.div
+            className="absolute -top-8 left-1/2 transform -translate-x-1/2 text-3xl"
+            initial={{ opacity: 0, y: 20, scale: 0.5 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.5 }}
+            style={{ filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.5))' }}
+          >
+            {showInteractionFeedback}
+          </motion.div>
+        )}
+
+        {/* Pet info card */}
+        <div className="mt-6 space-y-4">
+          <div className="text-center">
+            <motion.div 
+              className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent mb-1"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+            >
+              {petState.name}
+            </motion.div>
+            <div className="flex items-center justify-center gap-2">
+              <span className="text-sm px-3 py-1 rounded-full" style={{ backgroundColor: t.accentBg, color: t.accent }}>
+                Level {petState.level}
+              </span>
+              <span className="text-sm px-3 py-1 rounded-full" style={{ backgroundColor: 'rgba(139, 92, 246, 0.1)', color: '#8b5cf6' }}>
+                {petState.evolutionStage === 1 ? '🥚 Baby' : petState.evolutionStage === 2 ? '🌟 Teen' : '👑 Adult'}
+              </span>
+            </div>
+          </div>
+          
+          {/* Stats with gradient bars */}
+          <div className="space-y-3">
+            {/* Health bar */}
+            <div>
+              <div className="flex justify-between text-xs mb-2 font-medium" style={{ color: t.textSec }}>
+                <span className="flex items-center gap-1">
+                  <span className="text-base">❤️</span> Health
+                </span>
+                <span style={{ color: t.text }}>{petState.health}/100</span>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
+                <motion.div
+                  className="h-full relative"
+                  style={{
+                    background: petState.health > 50 
+                      ? 'linear-gradient(90deg, #10b981 0%, #34d399 100%)'
+                      : petState.health > 20
+                        ? 'linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%)'
+                        : 'linear-gradient(90deg, #ef4444 0%, #f87171 100%)',
+                  }}
+                  initial={{ width: 0 }}
+                  animate={{ width: `${petState.health}%` }}
+                  transition={{ duration: 0.5 }}
+                >
+                  <div className="absolute inset-0 bg-white opacity-20 animate-shimmer" />
+                </motion.div>
+              </div>
+            </div>
+
+            {/* Happiness bar */}
+            <div>
+              <div className="flex justify-between text-xs mb-2 font-medium" style={{ color: t.textSec }}>
+                <span className="flex items-center gap-1">
+                  <span className="text-base">💖</span> Happiness
+                </span>
+                <span style={{ color: t.text }}>{petState.happiness}/100</span>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
+                <motion.div
+                  className="h-full relative"
+                  style={{
+                    background: 'linear-gradient(90deg, #ec4899 0%, #f472b6 100%)',
+                  }}
+                  initial={{ width: 0 }}
+                  animate={{ width: `${petState.happiness}%` }}
+                  transition={{ duration: 0.5 }}
+                >
+                  <div className="absolute inset-0 bg-white opacity-20 animate-shimmer" />
+                </motion.div>
+              </div>
+            </div>
+
+            {/* EXP bar */}
+            <div>
+              <div className="flex justify-between text-xs mb-2 font-medium" style={{ color: t.textSec }}>
+                <span className="flex items-center gap-1">
+                  <span className="text-base">⭐</span> Experience
+                </span>
+                <span style={{ color: t.text }}>{petState.exp}/{petState.expToNext}</span>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
+                <motion.div
+                  className="h-full relative"
+                  style={{
+                    background: 'linear-gradient(90deg, #3b82f6 0%, #60a5fa 50%, #93c5fd 100%)',
+                  }}
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(petState.exp / petState.expToNext) * 100}%` }}
+                  transition={{ duration: 0.5 }}
+                >
+                  <div className="absolute inset-0 bg-white opacity-30 animate-shimmer" />
+                </motion.div>
+              </div>
+            </div>
+          </div>
+
+          {/* Interaction buttons with gradient */}
+          <div className="grid grid-cols-3 gap-2 mt-6">
+            {[
+              { action: 'feed', emoji: '🍖', label: 'Feed', gradient: 'from-orange-500 to-red-500' },
+              { action: 'play', emoji: '🎾', label: 'Play', gradient: 'from-green-500 to-emerald-500' },
+              { action: 'pet', emoji: '💕', label: 'Pet', gradient: 'from-pink-500 to-rose-500' },
+            ].map(btn => (
+              <motion.button
+                key={btn.action}
+                onClick={() => handlePetInteraction(btn.action)}
+                className={`px-4 py-3 rounded-xl text-sm font-semibold text-white relative overflow-hidden group transition-all`}
+                style={{
+                  background: `linear-gradient(135deg, var(--tw-gradient-stops))`,
+                }}
+                whileHover={{ scale: 1.05, y: -2 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <span className="relative z-10 flex items-center justify-center gap-1">
+                  <span className="text-lg">{btn.emoji}</span>
+                  <span className="hidden sm:inline">{btn.label}</span>
+                </span>
+                <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  if (showPetSelector && !petState.type) {
+    return (
+      <div className="min-h-screen p-6 pb-24 relative overflow-hidden" style={{ backgroundColor: t.bg }}>
+        {/* Animated background */}
+        <div className="absolute inset-0 opacity-30">
+          <div className="absolute top-20 left-10 w-72 h-72 bg-blue-500 rounded-full mix-blend-multiply filter blur-3xl animate-float" />
+          <div className="absolute top-40 right-10 w-72 h-72 bg-purple-500 rounded-full mix-blend-multiply filter blur-3xl animate-float" style={{ animationDelay: '2s' }} />
+          <div className="absolute bottom-20 left-1/2 w-72 h-72 bg-pink-500 rounded-full mix-blend-multiply filter blur-3xl animate-float" style={{ animationDelay: '4s' }} />
+        </div>
+
+        <div className="max-w-2xl mx-auto relative z-10">
+          <motion.div {...slideUp(0)}>
+            <div className="text-center mb-8">
+              <motion.h1 
+                className="text-4xl font-bold mb-3 bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent"
+                initial={{ opacity: 0, y: -20 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                เลือกเพื่อนร่วมเรียน 🌟
+              </motion.h1>
+              <motion.p 
+                className="text-lg" 
+                style={{ color: t.textSec }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.1 }}
+              >
+                เลือกสัตว์เลี้ยงที่จะร่วมเรียนไปด้วยกัน!
+              </motion.p>
+            </div>
+
+            <div className="grid gap-5">
+              {[
+                { type: 'cat', name: 'แมว', emoji: '🐱', desc: 'น่ารัก ชอบนอน และให้กำลังใจ', color: 'from-orange-400 to-pink-400' },
+                { type: 'dog', name: 'สุนัข', emoji: '🐶', desc: 'ซื่อสัตย์ กระตือรือร้น และเป็นกำลังใจ', color: 'from-yellow-400 to-orange-400' },
+                { type: 'dino', name: 'ไดโนเสาร์', emoji: '🦖', desc: 'แกร่ง เท่ และพัฒนาเป็นมังกร!', color: 'from-green-400 to-teal-400' }
+              ].map((pet, i) => (
+                <motion.button
+                  key={pet.type}
+                  onClick={() => {
+                    choosePet(pet.type);
+                    setShowPetSelector(false);
+                  }}
+                  className="p-6 rounded-2xl text-left relative overflow-hidden group"
+                  style={{
+                    ...glassCard,
+                    border: '2px solid rgba(59, 130, 246, 0.1)',
+                  }}
+                  initial={{ opacity: 0, x: -50 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.1 }}
+                  whileHover={{ 
+                    scale: 1.02,
+                    border: '2px solid rgba(59, 130, 246, 0.3)',
+                  }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  {/* Gradient overlay on hover */}
+                  <div className={`absolute inset-0 bg-gradient-to-r ${pet.color} opacity-0 group-hover:opacity-10 transition-opacity duration-300`} />
+                  
+                  <div className="flex items-center gap-6 relative z-10">
+                    <motion.div 
+                      className="text-7xl"
+                      whileHover={{ scale: 1.1, rotate: 5 }}
+                    >
+                      {pet.emoji}
+                    </motion.div>
+                    <div className="flex-1">
+                      <div className="text-2xl font-bold mb-2" style={{ color: t.text }}>
+                        {pet.name}
+                      </div>
+                      <div className="text-sm leading-relaxed" style={{ color: t.textSec }}>
+                        {pet.desc}
+                      </div>
+                    </div>
+                    <div className="text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity text-2xl">
+                      →
+                    </div>
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+        </div>
+      </div>
+    );
+  }
+
+  if (showReports) {
+    return (
+      <div className="min-h-screen p-6 pb-24" style={{ backgroundColor: t.bg }}>
+        <div className="max-w-4xl mx-auto">
+          <div className="flex items-center justify-between mb-6">
+            <h1 className="text-3xl font-bold" style={{ color: t.text }}>📊 Study Reports</h1>
+            <button
+              onClick={() => setShowReports(false)}
+              className="px-4 py-2 rounded-lg font-medium"
+              style={{ backgroundColor: t.card, color: t.text }}
+            >
+              ← กลับ
+            </button>
+          </div>
+
+          <div className="grid gap-6">
+            {/* Overview cards */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-6 rounded-xl" style={{ backgroundColor: t.card }}>
+                <div className="text-sm mb-2" style={{ color: t.textSec }}>Total Study Time</div>
+                <div className="text-3xl font-bold" style={{ color: t.accent }}>
+                  {userProgress.totalStudyTime.toFixed(1)}h
+                </div>
+              </div>
+              <div className="p-6 rounded-xl" style={{ backgroundColor: t.card }}>
+                <div className="text-sm mb-2" style={{ color: t.textSec }}>Total Sessions</div>
+                <div className="text-3xl font-bold" style={{ color: t.success }}>
+                  {userProgress.totalSessions}
+                </div>
+              </div>
+            </div>
+
+            {/* Recent sessions */}
+            <div className="p-6 rounded-xl" style={{ backgroundColor: t.card }}>
+              <h2 className="text-xl font-bold mb-4" style={{ color: t.text }}>Recent Sessions</h2>
+              <div className="space-y-3">
+                {userProgress.studyHistory.slice(-10).reverse().map((session, i) => {
+                  const task = tasks.find(t => t.id === session.taskId);
+                  return (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between p-3 rounded-lg"
+                      style={{ backgroundColor: t.bg }}
+                    >
+                      <div>
+                        <div className="font-medium" style={{ color: t.text }}>
+                          {task?.title || 'Unknown Task'}
+                        </div>
+                        <div className="text-sm" style={{ color: t.textSec }}>
+                          {new Date(session.date).toLocaleString('th-TH')}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-bold" style={{ color: t.accent }}>
+                          {session.duration.toFixed(1)}h
+                        </div>
+                        <div className="text-sm" style={{ color: t.success }}>
+                          +{session.exp} EXP
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Achievements */}
+            <div className="p-6 rounded-xl" style={{ backgroundColor: t.card }}>
+              <h2 className="text-xl font-bold mb-4" style={{ color: t.text }}>🏆 Achievements</h2>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { id: 'first_session', emoji: '🌱', title: 'เริ่มต้น', desc: 'ทำงานครั้งแรก' },
+                  { id: 'study_1h', emoji: '📚', title: 'นักเรียนมุ่งมั่น', desc: 'เรียนครบ 1 ชั่วโมง' },
+                  { id: 'study_10h', emoji: '⭐', title: 'นักเรียนดีเด่น', desc: 'เรียนสะสม 10 ชม.' },
+                  { id: 'study_50h', emoji: '👑', title: 'ปรมาจารย์', desc: 'เรียนสะสม 50 ชม.' },
+                  { id: 'pet_level_5', emoji: '🤝', title: 'เพื่อนซี้', desc: 'เพื่อน Level 5' },
+                  { id: 'pet_level_10', emoji: '💎', title: 'สหายวิเศษ', desc: 'เพื่อน Level 10' }
+                ].map(ach => {
+                  const unlocked = userProgress.achievements.includes(ach.id);
+                  return (
+                    <div
+                      key={ach.id}
+                      className="p-4 rounded-lg text-center"
+                      style={{
+                        backgroundColor: unlocked ? t.accentBg : t.bg,
+                        opacity: unlocked ? 1 : 0.5
+                      }}
+                    >
+                      <div className="text-3xl mb-2">{ach.emoji}</div>
+                      <div className="text-sm font-bold mb-1" style={{ color: t.text }}>
+                        {ach.title}
+                      </div>
+                      <div className="text-xs" style={{ color: t.textSec }}>
+                        {ach.desc}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen p-6 pb-24" style={{ backgroundColor: t.bg }}>
+      <div className="max-w-6xl mx-auto">
+        {/* Header with gradient title */}
+        <div className="flex items-center justify-between mb-8">
+          <motion.div {...fadeIn(0)}>
+            <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
+              ⏱️ Study Timer
+            </h1>
+            {petState.type && (
+              <p className="text-sm mt-1" style={{ color: t.textSec }}>
+                กับ {petState.name} 🐾
+              </p>
+            )}
+          </motion.div>
+          <div className="flex gap-2">
+            <motion.button
+              onClick={() => setShowReports(true)}
+              className="p-3 rounded-xl font-medium transition-all"
+              style={{ ...glassCard }}
+              whileHover={{ scale: 1.05, y: -2 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              <span className="text-2xl">📊</span>
+            </motion.button>
+            <motion.button
+              onClick={() => setShowSettings(true)}
+              className="p-3 rounded-xl font-medium transition-all"
+              style={{ ...glassCard }}
+              whileHover={{ scale: 1.05, y: -2 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              <span className="text-2xl">⚙️</span>
+            </motion.button>
+            {petState.type && (
+              <motion.button
+                onClick={() => setFocusMode(!focusMode)}
+                className="p-3 rounded-xl font-medium transition-all"
+                style={{
+                  ...glassCard,
+                  backgroundColor: focusMode ? 'rgba(59, 130, 246, 0.2)' : glassCard.background,
+                  border: focusMode ? '1px solid rgba(59, 130, 246, 0.5)' : glassCard.border,
+                }}
+                whileHover={{ scale: 1.05, y: -2 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <span className="text-2xl">{focusMode ? '🔇' : '🔊'}</span>
+              </motion.button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid lg:grid-cols-2 gap-6">
+          {/* Left: Timer */}
+          <motion.div {...slideUp(0)}>
+            <div className="p-8 rounded-2xl" style={{ ...glassCard }}>
+              {/* Mode selector with gradient */}
+              <div className="flex gap-3 mb-8">
+                {['pomodoro', 'stopwatch'].map((mode) => (
+                  <motion.button
+                    key={mode}
+                    onClick={() => setTimerMode(mode)}
+                    className="flex-1 py-3 rounded-xl font-semibold transition-all relative overflow-hidden"
+                    style={{
+                      background: timerState.mode === mode
+                        ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'
+                        : 'rgba(59, 130, 246, 0.1)',
+                      color: timerState.mode === mode ? '#fff' : t.text,
+                      border: timerState.mode === mode ? 'none' : '1px solid rgba(59, 130, 246, 0.2)',
+                    }}
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    {mode === 'pomodoro' && '🍅 Pomodoro'}
+                    {mode === 'stopwatch' && '⏱️ Stopwatch'}
+                  </motion.button>
+                ))}
+              </div>
+
+              {/* Task selector */}
+              {!timerState.running && !timerState.taskId && (
+                <div className="mb-6">
+                  <label className="block text-sm font-semibold mb-3" style={{ color: t.textSec }}>
+                    เลือกงานที่จะทำ
+                  </label>
+                  <select
+                    value={selectedTaskId || ''}
+                    onChange={e => setSelectedTaskId(Number(e.target.value))}
+                    className="w-full p-4 rounded-xl font-medium transition-all focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    style={{
+                      ...glassCard,
+                      color: t.text,
+                    }}
+                  >
+                    <option value="">-- เลือกงาน --</option>
+                    {pendingTasks.map(task => (
+                      <option key={task.id} value={task.id}>
+                        {task.title} ({task.subject})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Current task display with gradient */}
+              {selectedTask && (
+                <motion.div
+                  className="mb-6 p-5 rounded-xl relative overflow-hidden"
+                  style={{
+                    background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%)',
+                    border: '1px solid rgba(59, 130, 246, 0.2)',
+                  }}
+                  initial={{ opacity: 0, y: -20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                >
+                  <div className="text-xl font-bold mb-2" style={{ color: t.text }}>
+                    {selectedTask.title}
+                  </div>
+                  <div className="flex items-center gap-4 text-sm" style={{ color: t.textSec }}>
+                    <span className="px-3 py-1 rounded-full" style={{ backgroundColor: 'rgba(59, 130, 246, 0.2)', color: t.accent }}>
+                      {selectedTask.subject}
+                    </span>
+                    <span>⏱️ ประมาณ {selectedTask.estimatedTime} ชม.</span>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* Timer display with glow effect */}
+              <div className="text-center mb-8">
+                <div className="relative inline-block">
+                  {timerState.running && (
+                    <div
+                      className="absolute inset-0 blur-3xl opacity-50"
+                      style={{
+                        background: `radial-gradient(circle, ${t.accent} 0%, transparent 70%)`,
+                        transform: 'scale(1.5)',
+                      }}
+                    />
+                  )}
+                  <motion.div
+                    className="text-7xl font-mono font-bold mb-4 relative z-10"
+                    style={{ 
+                      color: timerState.running ? t.accent : t.text,
+                      textShadow: timerState.running ? '0 0 30px rgba(59, 130, 246, 0.5)' : 'none',
+                    }}
+                    animate={{ 
+                      scale: timerState.running ? [1, 1.02, 1] : 1,
+                    }}
+                    transition={{ repeat: timerState.running ? Infinity : 0, duration: 1 }}
+                  >
+                    {formatTime(currentElapsed)}
+                  </motion.div>
+                </div>
+
+                {timerState.mode === 'pomodoro' && timerState.running && (
+                  <motion.div 
+                    className="text-sm mb-3 px-4 py-2 rounded-full inline-block"
+                    style={{ backgroundColor: t.accentBg, color: t.accent }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                  >
+                    Round {timerState.currentRound}/{timerState.pomodoroSettings.rounds}
+                    {timerState.isBreak ? ' - Break Time ☕' : ' - Focus Time 📚'}
+                  </motion.div>
+                )}
+
+                {/* Progress bar */}
+                {selectedTask && timerState.mode === 'stopwatch' && (
+                  <motion.div className="mt-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                    <div className="h-3 rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
+                      <motion.div
+                        className="h-full relative"
+                        style={{
+                          background: 'linear-gradient(90deg, #3b82f6 0%, #60a5fa 50%, #93c5fd 100%)',
+                        }}
+                        initial={{ width: 0 }}
+                        animate={{
+                          width: `${Math.min((currentElapsed / (selectedTask.estimatedTime * 3600)) * 100, 100)}%`
+                        }}
+                      >
+                        <div className="absolute inset-0 bg-white opacity-30 animate-shimmer" />
+                      </motion.div>
+                    </div>
+                    <div className="text-xs mt-2 font-medium" style={{ color: t.textSec }}>
+                      {((currentElapsed / 3600) / selectedTask.estimatedTime * 100).toFixed(0)}% of estimate
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+
+              {/* Timer controls with better styling */}
+              <div className="flex gap-3">
+                {!timerState.running && !timerState.taskId && (
+                  <motion.button
+                    onClick={handleStart}
+                    className="flex-1 py-4 rounded-xl font-bold text-lg text-white relative overflow-hidden"
+                    style={{
+                      background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                    }}
+                    whileHover={{ scale: 1.02, boxShadow: '0 10px 40px rgba(59, 130, 246, 0.3)' }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <span className="relative z-10">▶️ Start</span>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
+                  </motion.button>
+                )}
+
+                {timerState.running && (
+                  <motion.button
+                    onClick={timerPause}
+                    className="flex-1 py-4 rounded-xl font-bold text-lg text-white"
+                    style={{
+                      background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                    }}
+                    whileHover={{ scale: 1.02, boxShadow: '0 10px 40px rgba(245, 158, 11, 0.3)' }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    ⏸️ Pause
+                  </motion.button>
+                )}
+
+                {!timerState.running && timerState.taskId && (
+                  <>
+                    <motion.button
+                      onClick={timerResume}
+                      className="flex-1 py-4 rounded-xl font-bold text-lg text-white"
+                      style={{
+                        background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                      }}
+                      whileHover={{ scale: 1.02, boxShadow: '0 10px 40px rgba(16, 185, 129, 0.3)' }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      ▶️ Resume
+                    </motion.button>
+                    <motion.button
+                      onClick={handleFinish}
+                      className="flex-1 py-4 rounded-xl font-bold text-lg text-white"
+                      style={{
+                        background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                      }}
+                      whileHover={{ scale: 1.02, boxShadow: '0 10px 40px rgba(59, 130, 246, 0.3)' }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      ✅ Finish
+                    </motion.button>
+                  </>
+                )}
+
+                {timerState.taskId && (
+                  <motion.button
+                    onClick={() => {
+                      if (confirm('รีเซ็ตและยกเลิกการจับเวลา?')) {
+                        timerReset();
+                        setSelectedTaskId(null);
+                      }
+                    }}
+                    className="px-6 py-4 rounded-xl font-bold text-white"
+                    style={{
+                      background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+                    }}
+                    whileHover={{ scale: 1.05, boxShadow: '0 10px 40px rgba(239, 68, 68, 0.3)' }}
+                    whileTap={{ scale: 0.95 }}
+                  >
+                    🔄
+                  </motion.button>
+                )}
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Right: Pet */}
+          <motion.div {...slideUp(0.1)}>
+            <div className="p-8 rounded-2xl text-center" style={{ ...glassCard }}>
+              {!petState.type ? (
+                <div className="py-16">
+                  <motion.div 
+                    className="text-8xl mb-6"
+                    animate={{ scale: [1, 1.1, 1], rotate: [0, 5, -5, 0] }}
+                    transition={{ repeat: Infinity, duration: 3 }}
+                  >
+                    🥚
+                  </motion.div>
+                  <div className="text-2xl font-bold mb-3" style={{ color: t.text }}>
+                    ยังไม่มีเพื่อนร่วมเรียน
+                  </div>
+                  <motion.button
+                    onClick={() => setShowPetSelector(true)}
+                    className="mt-6 px-8 py-4 rounded-xl font-bold text-white text-lg"
+                    style={{
+                      background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                    }}
+                    whileHover={{ scale: 1.05, boxShadow: '0 10px 40px rgba(59, 130, 246, 0.4)' }}
+                    whileTap={{ scale: 0.95 }}
+                  >
+                    เลือกเพื่อนสัตว์ 🐾
+                  </motion.button>
+                </div>
+              ) : (
+                <PetVisual />
+              )}
+            </div>
+
+            {/* Focus mode info */}
+            {focusMode && petState.type && (
+              <motion.div
+                className="mt-4 p-4 rounded-xl text-center"
+                style={{
+                  background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%)',
+                  border: '1px solid rgba(59, 130, 246, 0.3)',
+                }}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                <div className="text-sm font-medium" style={{ color: t.accent }}>
+                  🔇 Focus Mode Active - {petState.name} is watching you study!
+                </div>
+              </motion.div>
+            )}
+          </motion.div>
+        </div>
+
+        {/* Finish Modal */}
+        <AnimatePresence>
+          {showFinishModal && finishData && (
+            <motion.div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4"
+              style={{ backgroundColor: 'rgba(0,0,0,0.8)' }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                setShowFinishModal(false);
+                setNewAchievements([]);
+              }}
+            >
+              <motion.div
+                className="max-w-md w-full p-8 rounded-2xl"
+                style={{ backgroundColor: t.card }}
+                initial={{ scale: 0.8, y: 50 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.8, y: 50 }}
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="text-center">
+                  <div className="text-6xl mb-4">🎉</div>
+                  <h2 className="text-2xl font-bold mb-4" style={{ color: t.text }}>
+                    เรียนเสร็จแล้ว!
+                  </h2>
+
+                  <div className="space-y-3 mb-6">
+                    <div className="p-4 rounded-lg" style={{ backgroundColor: t.bg }}>
+                      <div className="text-sm mb-1" style={{ color: t.textSec }}>งาน</div>
+                      <div className="font-bold" style={{ color: t.text }}>{finishData.task}</div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="p-4 rounded-lg" style={{ backgroundColor: t.bg }}>
+                        <div className="text-sm mb-1" style={{ color: t.textSec }}>เวลาที่ใช้</div>
+                        <div className="text-xl font-bold" style={{ color: t.accent }}>
+                          {finishData.hours.toFixed(2)}h
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-lg" style={{ backgroundColor: t.bg }}>
+                        <div className="text-sm mb-1" style={{ color: t.textSec }}>ความแม่น</div>
+                        <div className="text-xl font-bold" style={{ color: finishData.accuracy >= 90 ? t.success : finishData.accuracy >= 70 ? t.warning : t.danger }}>
+                          {finishData.accuracy}%
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-lg" style={{ backgroundColor: t.accentBg }}>
+                      <div className="text-lg font-bold mb-1" style={{ color: t.accent }}>
+                        +{finishData.exp} EXP 🌟
+                      </div>
+                      {petState.type && (
+                        <div className="text-sm" style={{ color: t.textSec }}>
+                          {petState.name} is now Level {finishData.newLevel}!
+                        </div>
+                      )}
+                    </div>
+
+                    {newAchievements.length > 0 && (
+                      <div className="p-4 rounded-lg" style={{ backgroundColor: '#FFD700' + '20' }}>
+                        <div className="font-bold mb-2" style={{ color: '#FFD700' }}>
+                          🏆 New Achievement{newAchievements.length > 1 ? 's' : ''}!
+                        </div>
+                        {newAchievements.map((ach, i) => (
+                          <div key={i} className="text-sm" style={{ color: t.text }}>
+                            {ach.title} - {ach.desc}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setShowFinishModal(false);
+                      setNewAchievements([]);
+                    }}
+                    className="w-full py-3 rounded-lg font-bold transition-all hover:scale-105"
+                    style={{ backgroundColor: t.accent, color: t.bg }}
+                  >
+                    เยี่ยมเลย! 🎊
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Settings Modal */}
+        <AnimatePresence>
+          {showSettings && (
+            <motion.div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4"
+              style={{ backgroundColor: 'rgba(0,0,0,0.8)' }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowSettings(false)}
+            >
+              <motion.div
+                className="max-w-md w-full p-6 rounded-2xl"
+                style={{ backgroundColor: t.card }}
+                initial={{ scale: 0.8 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0.8 }}
+                onClick={e => e.stopPropagation()}
+              >
+                <h2 className="text-2xl font-bold mb-6" style={{ color: t.text }}>
+                  ⚙️ Pomodoro Settings
+                </h2>
+
+                <div className="space-y-4 mb-6">
+                  <div>
+                    <label className="block text-sm mb-2" style={{ color: t.textSec }}>
+                      Work Duration (minutes)
+                    </label>
+                    <input
+                      type="number"
+                      value={timerState.pomodoroSettings.work}
+                      onChange={e => updatePomodoroSettings({ work: Number(e.target.value) })}
+                      className="w-full p-3 rounded-lg"
+                      style={{ backgroundColor: t.bg, color: t.text, border: `1px solid ${t.border}` }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm mb-2" style={{ color: t.textSec }}>
+                      Short Break (minutes)
+                    </label>
+                    <input
+                      type="number"
+                      value={timerState.pomodoroSettings.shortBreak}
+                      onChange={e => updatePomodoroSettings({ shortBreak: Number(e.target.value) })}
+                      className="w-full p-3 rounded-lg"
+                      style={{ backgroundColor: t.bg, color: t.text, border: `1px solid ${t.border}` }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm mb-2" style={{ color: t.textSec }}>
+                      Long Break (minutes)
+                    </label>
+                    <input
+                      type="number"
+                      value={timerState.pomodoroSettings.longBreak}
+                      onChange={e => updatePomodoroSettings({ longBreak: Number(e.target.value) })}
+                      className="w-full p-3 rounded-lg"
+                      style={{ backgroundColor: t.bg, color: t.text, border: `1px solid ${t.border}` }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm mb-2" style={{ color: t.textSec }}>
+                      Rounds before long break
+                    </label>
+                    <input
+                      type="number"
+                      value={timerState.pomodoroSettings.rounds}
+                      onChange={e => updatePomodoroSettings({ rounds: Number(e.target.value) })}
+                      className="w-full p-3 rounded-lg"
+                      style={{ backgroundColor: t.bg, color: t.text, border: `1px solid ${t.border}` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setShowSettings(false)}
+                  className="w-full py-3 rounded-lg font-bold"
+                  style={{ backgroundColor: t.accent, color: t.bg }}
+                >
+                  Save
+                </button>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
