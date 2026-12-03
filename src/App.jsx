@@ -168,7 +168,6 @@ function Layout() {
               border: `1px solid ${t.border}`,
               boxShadow: '0 2px 30px rgba(0,0,0,0.35)',
               minHeight: 'calc(100vh - 100px)',
-              overflow: 'hidden',
             }}>
               <PageRoutes />
             </div>
