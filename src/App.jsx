@@ -142,7 +142,7 @@ function Layout() {
     return (
       <div style={{ display: 'flex', minHeight: '100vh', background: t.bg }}>
         <SideNav />
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
           {/* Top bar */}
           <div style={{
             background: t.sidebar, borderBottom: `1px solid ${t.sidebarBorder}`,
